@@ -1,0 +1,14 @@
+[package]
+name = "tidy-substack"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+reqwest.workspace = true
+pulldown-cmark.workspace = true
+base64.workspace = true

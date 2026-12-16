@@ -1,0 +1,63 @@
+# tidyagent-substack
+
+Substack cookbook for TidyAgent, by Next Shift Consulting LLC.
+
+> **Status: early.** The recipes call Substack's undocumented internal API
+> directly and work standalone today. Binding them as providers waits on
+> port traits in `tidyagent` — none of the eight exist yet.
+> **The API is unofficial and can change without notice.** All wire shapes
+> live in the `tidy-substack` engine crate so a moved endpoint is a
+> one-file patch.
+
+Each recipe is a small binary named `tidy-<verb>-<object>`; shared calls
+and the Markdown→ProseMirror converter live in `tidy-substack`.
+
+## Recipes
+
+| Recipe | Endpoint | Side effects |
+|---|---|---|
+| `tidy-check-access` | `GET user/profile/self` | None. Proves the session; returns user + publicationUser ids. |
+| `tidy-list-posts` | `GET /api/v1/archive` | None. Public; works with no session. |
+| `tidy-list-drafts` | `GET /api/v1/drafts` | None. |
+| `tidy-read-draft` | `GET /api/v1/drafts/{id}` | None. Shows Substack's normalized doc. |
+| `tidy-write-draft` | `POST`/`PUT /api/v1/drafts` | Creates a draft (or `--id` replace). `--dry-run` touches nothing. |
+| `tidy-check-draft` | `GET /drafts/{id}/prepublish` | None. `{errors, suggestions}` pre-flight. |
+| `tidy-publish-post` | `PUT /drafts/{id}/publish` | **Irreversible.** `--yes` required; `--send` emails the list. Never retry. |
+| `tidy-schedule-release` | `POST`/`DELETE /drafts/{id}/scheduled_release` | Sets (`--at`) or cancels (`--cancel`) a Substack-side release. |
+| `tidy-write-note` | `POST /api/v1/comment/feed` | Posts a Note. |
+| `tidy-write-image` | `POST /api/v1/image` | Uploads; prints the substackcdn URL. |
+| `tidy-list-subscribers` | `POST /api/v1/subscriber-stats` | None. `{limit, offset}` pages. |
+
+Default ship path is `tidy-schedule-release` — Substack sends the post,
+there is a cancel window, and the agent never presses the email trigger.
+`--send` publishing stays available for web-only posts behind `--yes`.
+
+## Credentials
+
+The credential plane is `r-swarm-auth` (KI-9). Recipes read only the
+environment the gateway injects:
+
+```bash
+r-swarm-auth run \
+  --env SUBSTACK_SESSION_TOKEN=<logical-name> \
+  --env SUBSTACK_PUBLICATION_URL=<logical-name> \
+  -- tidy-check-access
+```
+
+`SUBSTACK_SESSION_TOKEN` is the `connect.sid` cookie value of a logged-in
+substack.com session, copied verbatim (`s%3A...` encoded). Custom-domain
+publications need a cookie issued on that domain.
+
+## Development
+
+```bash
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace --all-features
+```
+
+Every public name passes the naming review — see
+[docs/NAMING-REVIEW.md](docs/NAMING-REVIEW.md).
+
+## License
+
+Apache-2.0. See `LICENSE` and `NOTICE`.

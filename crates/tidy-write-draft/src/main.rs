@@ -1,0 +1,81 @@
+//! `tidy-write-draft` — exports a Markdown post to a Substack draft.
+//! With `--id` it replaces that draft in place (full-document replace;
+//! no partial edits exist). `--dry-run` prints the would-be payload and
+//! touches nothing.
+
+use clap::Parser;
+use std::io::Read;
+use std::process::ExitCode;
+use tidy_substack::{SubstackClient, prose};
+
+#[derive(Parser)]
+#[command(about = "Writes a Markdown post to a Substack draft.")]
+struct Args {
+    /// Post title.
+    #[arg(long)]
+    title: String,
+    /// Post subtitle.
+    #[arg(long)]
+    subtitle: Option<String>,
+    /// Markdown source file. Reads stdin when omitted.
+    #[arg(long)]
+    file: Option<String>,
+    /// Audience: everyone | only_paid
+    #[arg(long, default_value = "everyone")]
+    audience: String,
+    /// Replace this draft instead of creating a new one.
+    #[arg(long)]
+    id: Option<u64>,
+    /// Print the would-be payload without POSTing.
+    #[arg(long)]
+    dry_run: bool,
+}
+
+fn read_markdown(file: Option<&str>) -> Result<String, std::io::Error> {
+    match file {
+        Some(path) => std::fs::read_to_string(path),
+        None => {
+            let mut s = String::new();
+            std::io::stdin().read_to_string(&mut s)?;
+            Ok(s)
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    let args = Args::parse();
+    let md = match read_markdown(args.file.as_deref()) {
+        Ok(m) => m,
+        Err(e) => {
+            eprintln!("tidy-write-draft/input fix_the_input: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let doc = prose::markdown_to_doc(&md);
+
+    if args.dry_run {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({
+                "title": args.title, "audience": args.audience, "doc": doc
+            }))
+            .unwrap()
+        );
+        return ExitCode::SUCCESS;
+    }
+
+    let out = SubstackClient::from_env().and_then(|c| match args.id {
+        Some(id) => c.draft_update(id, &args.title, args.subtitle.as_deref(), &doc, &args.audience),
+        None => c.draft_create(&args.title, args.subtitle.as_deref(), &doc, &args.audience),
+    });
+    match out {
+        Ok(v) => {
+            println!("{}", serde_json::to_string_pretty(&v).unwrap());
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{} {}: {e}", e.code(), e.group());
+            e.exit_code()
+        }
+    }
+}
