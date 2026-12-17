@@ -81,15 +81,26 @@ fn run() -> Result<serde_json::Value, String> {
     std::fs::create_dir_all(&dir).map_err(|e| format!("create {dir:?}: {e}"))?;
     std::fs::write(dir.join("article.mdx"), &draft.markdown)
         .map_err(|e| format!("article.mdx: {e}"))?;
+    std::fs::write(
+        dir.join("meta.json"),
+        serde_json::to_string_pretty(&serde_json::json!({
+            "slug": slug,
+            "title": draft.title,
+            "subtitle": draft.subtitle,
+            "date": today(),
+        }))
+        .unwrap(),
+    )
+    .map_err(|e| format!("meta.json: {e}"))?;
     std::fs::write(dir.join("cover.svg"), &draft.svg)
         .map_err(|e| format!("cover.svg: {e}"))?;
     if let Err(e) = rasterize(&draft.svg, &dir.join("cover.png")) {
         eprintln!("tidy-draft-daily: cover.png skipped ({e})");
     }
     let files = if dir.join("cover.png").exists() {
-        vec!["article.mdx", "cover.svg", "cover.png"]
+        vec!["article.mdx", "cover.svg", "cover.png", "meta.json"]
     } else {
-        vec!["article.mdx", "cover.svg"]
+        vec!["article.mdx", "cover.svg", "meta.json"]
     };
 
     Ok(serde_json::json!({
@@ -101,9 +112,32 @@ fn run() -> Result<serde_json::Value, String> {
     }))
 }
 
+/// Today's UTC date as `YYYY-MM-DD` (days-since-epoch → civil).
+fn today() -> String {
+    let days = (std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+        / 86400) as i64;
+    let z = days + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    format!(
+        "{:04}-{:02}-{:02}",
+        if mp < 10 { y } else { y + 1 },
+        if mp < 10 { mp + 3 } else { mp - 9 },
+        doy - (153 * mp + 2) / 5 + 1
+    )
+}
+
 struct Draft {
     slug: String,
     title: String,
+    subtitle: Option<String>,
     markdown: String,
     svg: String,
 }
@@ -193,6 +227,7 @@ fn draft_once(
     Ok(Draft {
         slug: get("slug")?,
         title: get("title")?,
+        subtitle: parsed["subtitle"].as_str().map(str::to_string),
         markdown: get("markdown")?,
         svg: extract_svg(&get("svg")?)?,
     })
