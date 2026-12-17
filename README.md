@@ -21,6 +21,19 @@ needed. Each recipe also has its own installer on the
 [Releases](https://github.com/NextShiftConsulting/tidyagent-substack/releases)
 page. To build from source: `cargo install --path crates/<recipe>`.
 
+## Credentials
+
+Every recipe reads `SUBSTACK_SESSION_TOKEN` and
+`SUBSTACK_PUBLICATION_URL` from its environment — set them any way
+you like, directly or through a credential service that injects them
+at launch. The recipe only ever sees its environment.
+
+`SUBSTACK_SESSION_TOKEN` is the `connect.sid` cookie value of a logged-in
+substack.com session, copied verbatim (`s%3A...` encoded). Custom-domain
+publications need a cookie issued on that domain.
+`SUBSTACK_PUBLICATION_URL` is the publication's base URL,
+e.g. `https://example.substack.com`.
+
 ## Recipes
 
 | Recipe | Endpoint | Side effects |
@@ -41,16 +54,33 @@ Default ship path is `tidy-schedule-release` — Substack sends the post,
 there is a cancel window, and the agent never presses the email trigger.
 `--send` publishing stays available for web-only posts behind `--yes`.
 
-## Credentials
+## Output conventions
 
-Every recipe reads `SUBSTACK_SESSION_TOKEN` and
-`SUBSTACK_PUBLICATION_URL` from its environment — set them any way
-you like, directly or through a credential service that injects them
-at launch. The recipe only ever sees its environment.
+- **Stdout is JSON.** Single results print one JSON object; lists
+  print JSON lines (one object per line).
+- **Errors print `<program>/<problem> <group>: <message>` on stderr** —
+  e.g. `tidy-substack/api fix_the_input: substack api error: …`. The
+  group names the caller's next action: `fix_the_input`,
+  `fix_the_settings`, `ask_for_permission`, `try_again_later`,
+  `report_a_bug`.
 
-`SUBSTACK_SESSION_TOKEN` is the `connect.sid` cookie value of a logged-in
-substack.com session, copied verbatim (`s%3A...` encoded). Custom-domain
-publications need a cookie issued on that domain.
+## Examples
+
+```bash
+tidy-check-substack
+# {"domain":"substack","contract":"prove-credential-name-identity",
+#  "access":{"user":{...}, "publicationUser":{...}}}
+
+tidy-list-drafts --limit 2
+# {"id":123,"title":"Notes on naming", ...}
+
+tidy-write-draft --title "Hello" --file post.md --dry-run
+# {"title":"Hello","audience":"everyone","doc":{...}}   ← would-be
+# payload; --dry-run sends nothing
+
+tidy-schedule-release 123 --at 2026-12-20T15:00:00.000Z
+# {"id":123,"scheduled_release":"2026-12-20T15:00:00.000Z", ...}
+```
 
 ## Development
 
