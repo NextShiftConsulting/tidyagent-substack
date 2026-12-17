@@ -3,7 +3,7 @@
 ## Git commits
 
 **Never add AI attribution of any kind** to commit messages, code comments, docs or PR
-bodies. Author: `Rudy Martin <realrudymartin@gmail.com>`. Conventional Commits with scopes.
+bodies. Author: `RudyMartin <RudyMartin@users.noreply.github.com>`. Conventional Commits with scopes.
 
 Changes reach `main` through a pull request, never a direct push.
 
