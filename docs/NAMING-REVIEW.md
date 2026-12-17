@@ -22,9 +22,9 @@ Review against `NextShiftConsulting/tidyagent`:
 | Recipe | `tidy-list-subscribers` | `list <noun>` | Pass |
 | Error codes | `tidy-substack/config`, `tidy-substack/http`, `tidy-substack/api`, `tidy-write-draft/input`, `tidy-write-note/input`, `tidy-write-note/empty_text`, `tidy-publish-post/not_confirmed` | `<program>/<problem>` | Pass |
 | Types | `SubstackClient`, `SubstackError` | — | Pass |
-| Env vars | `SUBSTACK_SESSION_TOKEN`, `SUBSTACK_PUBLICATION_URL` | standard names, not a glossary surface | Noted |
+| Env vars | `SUBSTACK_EMAIL`, `SUBSTACK_PASSWORD`, `SUBSTACK_PUBLICATION_URL` | standard names, not a glossary surface | Noted |
 | Env var (test seam) | `TIDY_SUBSTACK_API` | same seam shape as `TIDY_SLACK_API` in tidyagent-slack | Noted |
-| Constructor | `SubstackClient::with_base` | same name as `SlackClient::with_base` for the same meaning | Pass |
+| Session scope | `draft_only` | Existing domain term; requires no new recipe verb | Proposed |
 
 ## Collisions found
 
@@ -52,3 +52,7 @@ Searched crates.io (`/api/v1/crates/<name>`) on 2026-12-17:
   `unschedule` recipe — one word covers both directions.
 - `tidy-check-draft` rather than a `prepublish`/`preflight` name — the
   glossary `check` already means "will it work".
+
+## DraftBridge local mode (proposed)
+
+Reuses the reviewed `write draft`, `list drafts`, `read draft`, and `check substack` recipes without adding new recipe verbs. `--outbox`, `--issue-id`, `--author`, `--revision`, and `--credentials-only` are mode/argument labels. `credential-presence-only` is intentionally a distinct contract from `prove-credential-name-identity`: presence does not prove access. The existing glossary group `check_what_happened` identifies an unverified local operation; no automatic retry follows an integrity failure. Maintainer naming review is pending. `tidy-substack/permission` maps to `ask_for_permission`; `tidy-substack/reconcile` maps to `check_what_happened`.

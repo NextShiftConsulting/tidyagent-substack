@@ -32,18 +32,40 @@ every recipe has an installer on the
 [Releases](https://github.com/NextShiftConsulting/tidyagent-substack/releases)
 page.
 
-## Credentials
+## Credentials and session scope
 
-Every recipe reads `SUBSTACK_SESSION_TOKEN` and
-`SUBSTACK_PUBLICATION_URL` from its environment — set them any way
-you like, directly or through a credential service that injects them
-at launch. The recipe only ever sees its environment.
+Declare `SUBSTACK_EMAIL`, `SUBSTACK_PASSWORD` and `SUBSTACK_PUBLICATION_URL`
+in the credential launcher. The engine consumes only injected values.
+`tidy-auth` collects the exported credential surface, `tidy-run --domain substack`
+isolates the cookbook, and `r-swarm-auth run` resolves the registered logical names.
+No recipe loads a dotenv file or accepts a manually supplied session cookie.
 
-`SUBSTACK_SESSION_TOKEN` is the `connect.sid` cookie value of a logged-in
-substack.com session, copied verbatim (`s%3A...` encoded). Custom-domain
-publications need a cookie issued on that domain.
-`SUBSTACK_PUBLICATION_URL` is the publication's base URL,
-e.g. `https://example.substack.com`.
+Password login uses a fresh in-memory HTTP cookie jar and a fixed issuer origin.
+The returned membership must match the configured publication exactly.
+No redirects, credential forwarding, or challenge workarounds are attempted.
+Password-login sessions allow draft create/update/read/check; publishing,
+scheduling, notes, image upload, deletion and subscriber operations are denied
+by the draft-only policy, even though the legacy commands remain installed.
+Substack's interface is unofficial; live verification is pending.
+
+`tidy-write-draft` reports success only after reading back the same ID and
+editor payload from the draft endpoint. If readback is ambiguous, reconcile
+existing drafts manually rather than automatically retry.
+
+## Local editorial queue
+
+The DraftBridge integration provides draft-only local operation, without
+HTTP or account credentials. It is the supported path for unattended
+editorial preparation; it does **not** save a draft on Substack.
+
+- `tidy-write-draft --outbox ./outbox --issue-id issue-001 --author "Editorial team" --title "Example" --file article.md`
+- `tidy-list-drafts --outbox ./outbox`
+- `tidy-read-draft --outbox ./outbox --issue-id issue-001 --revision <revision>`
+- `tidy-check-substack --credentials-only` checks injected names only; it never verifies remote access.
+
+See [DraftBridge workflow](docs/DRAFTBRIDGE.md) for the receipt contract,
+credential boundary, and human review handoff. Do not use legacy publish,
+schedule, or unofficial write operations for the weekly editorial job.
 
 ## Recipes
 
@@ -61,9 +83,7 @@ e.g. `https://example.substack.com`.
 | `tidy-write-image` | `POST /api/v1/image` | Uploads; prints the substackcdn URL. |
 | `tidy-list-subscribers` | `POST /api/v1/subscriber-stats` | None. `{limit, offset}` pages. |
 
-Default ship path is `tidy-schedule-release` — Substack sends the post,
-there is a cancel window, and the agent never presses the email trigger.
-`--send` publishing stays available for web-only posts behind `--yes`.
+The password-session scope denies publishing and scheduling (including legacy recipe calls).
 
 ## Output conventions
 

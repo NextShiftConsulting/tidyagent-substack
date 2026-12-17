@@ -13,3 +13,7 @@ thiserror.workspace = true
 reqwest.workspace = true
 pulldown-cmark.workspace = true
 base64.workspace = true
+
+ammonia = "4"
+sha2 = "0.10"
+tempfile = "3"
