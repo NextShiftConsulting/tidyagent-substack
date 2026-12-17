@@ -1,0 +1,15 @@
+[package]
+name = "tidy-push-drafts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+clap.workspace = true
+serde_json.workspace = true
+tidy-substack = { path = "../tidy-substack" }
+
+[package.metadata.dist]
+dist = false
