@@ -226,11 +226,23 @@ impl SubstackClient {
         Ok(serde_json::from_str(&text).unwrap_or_else(|_| json!({"raw": text})))
     }
 
+    /// Account-level endpoints live on `api_root`, but a session issued on
+    /// a custom-domain publication is only honored on that origin — retry
+    /// the same path there when the account origin rejects it.
+    fn get_account(&self, path: &str) -> Result<Value, SubstackError> {
+        match self.get(&format!("{}{}", self.api_root, path)) {
+            Err(SubstackError::Api {
+                status: 401 | 403, ..
+            }) => self.get(&format!("{}{}", self.pub_url, path)),
+            other => other,
+        }
+    }
+
     /// `GET substack.com/api/v1/user/profile/self` — proves the session and
     /// yields `id` (user id) and per-publication `publicationUsers[].id`.
     pub fn check_access(&self) -> Result<Value, SubstackError> {
         self.require_auth()?;
-        self.get(&format!("{}/api/v1/user/profile/self", self.api_root))
+        self.get_account("/api/v1/user/profile/self")
     }
 
     /// Public archive — unauthenticated surface, used for confirm-after-publish.
@@ -246,7 +258,10 @@ impl SubstackClient {
 
     pub fn list_drafts(&self, limit: u32) -> Result<Value, SubstackError> {
         self.require_auth()?;
-        self.get(&format!("{}/api/v1/drafts?limit={}", self.pub_url, limit))
+        self.get(&format!(
+            "{}/api/v1/drafts?filter=draft&limit={}",
+            self.pub_url, limit
+        ))
     }
 
     pub fn read_draft(&self, id: u64) -> Result<Value, SubstackError> {
@@ -353,11 +368,20 @@ impl SubstackClient {
         self.require_auth()?;
         let mut body_json = doc.clone();
         body_json["attrs"] = json!({"schemaVersion": "v1", "title": null});
-        self.send(
+        match self.send(
             "POST",
             &format!("{}/api/v1/comment/feed", self.api_root),
             &json!({"bodyJson": body_json, "replyMinimumRole": "everyone"}),
-        )
+        ) {
+            Err(SubstackError::Api {
+                status: 401 | 403, ..
+            }) => self.send(
+                "POST",
+                &format!("{}/api/v1/comment/feed", self.pub_url),
+                &json!({"bodyJson": body_json, "replyMinimumRole": "everyone"}),
+            ),
+            other => other,
+        }
     }
 
     /// `POST /api/v1/subscriber-stats` — publication subscriber list/stats.
