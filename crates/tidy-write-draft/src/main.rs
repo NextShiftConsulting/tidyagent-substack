@@ -80,7 +80,9 @@ fn main() -> ExitCode {
                 ExitCode::SUCCESS
             }
             Err(_) => {
-                eprintln!("tidy-write-draft/outbox check_what_happened: local packet could not be written or verified");
+                eprintln!(
+                    "tidy-write-draft/outbox check_what_happened: local packet could not be written or verified"
+                );
                 ExitCode::from(74)
             }
         };
