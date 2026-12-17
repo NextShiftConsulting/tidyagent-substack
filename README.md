@@ -19,7 +19,7 @@ and the Markdown→ProseMirror converter live in `tidy-substack`.
 installs all of these recipes as ready-made binaries — no Rust
 needed. Each recipe also has its own installer on the
 [Releases](https://github.com/NextShiftConsulting/tidyagent-substack/releases)
-page. To build from source: `cargo install --path crates/<recipe>`.
+page.
 
 ## Credentials
 
@@ -92,6 +92,14 @@ against [docs/NAMING-REVIEW.md](docs/NAMING-REVIEW.md). Share what
 you build by opening a pull request — or publish your own
 `tidyagent-<domain>` repository and `tidy-get` installs it the same
 way.
+
+You need [Rust](https://rustup.rs) installed to work on this repo.
+Clone it, then:
+
+```bash
+cargo build                      # build all recipes
+cargo install --path crates/<recipe>           # install one
+```
 
 To check your work before sending it — `cargo clippy` checks the
 code for problems and `cargo test` runs the tests that prove it
