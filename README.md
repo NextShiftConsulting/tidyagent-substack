@@ -39,9 +39,15 @@ Every recipe reads `SUBSTACK_SESSION_TOKEN` and
 you like, directly or through a credential service that injects them
 at launch. The recipe only ever sees its environment.
 
-`SUBSTACK_SESSION_TOKEN` is the `connect.sid` cookie value of a logged-in
-substack.com session, copied verbatim (`s%3A...` encoded). Custom-domain
-publications need a cookie issued on that domain.
+`SUBSTACK_SESSION_TOKEN` is the session cookie value of a logged-in
+session (`connect.sid` on custom domains, `substack.sid` on
+substack.com). Substack demands an interactive captcha for password
+login, so `tidy-login-substack` mints one: it opens a controlled Chrome
+window for you to sign in, verifies the captured cookie against
+`profile/self`, stores it in the OS credential store, and
+`tidy-login-substack -- <cmd>` injects it into one command — the
+`aws sso login` shape. Custom-domain publications are signed in on
+their own domain; a session is only honored on the origin that issued it.
 `SUBSTACK_PUBLICATION_URL` is the publication's base URL,
 e.g. `https://example.substack.com`.
 
@@ -60,6 +66,9 @@ e.g. `https://example.substack.com`.
 | `tidy-write-note` | `POST /api/v1/comment/feed` | Posts a Note. |
 | `tidy-write-image` | `POST /api/v1/image` | Uploads; prints the substackcdn URL. |
 | `tidy-list-subscribers` | `POST /api/v1/subscriber-stats` | None. `{limit, offset}` pages. |
+| `tidy-login-substack` | browser sign-in → `profile/self` | Stores a verified session in the OS credential store; `-- <cmd>` injects it into one child process. `--verify` prints who the stored session resolves to. |
+| `tidy-draft-daily` | Anthropic API (writing only) | Writes `inbox/<slug>/` in a drafts repo: `article.mdx`, `cover.svg`, `cover.png`, `meta.json`. Reads `brief.md`; never touches Substack. |
+| `tidy-push-drafts` | `POST /api/v1/image` + `POST /api/v1/drafts` | Pushes each approved `drafts/<slug>/` folder, writes `pushed.json`, moves it to `published/`. Lands as drafts, never publishes. |
 
 Default ship path is `tidy-schedule-release` — Substack sends the post,
 there is a cancel window, and the agent never presses the email trigger.
