@@ -79,8 +79,8 @@ fn run() -> Result<serde_json::Value, String> {
     }
     let dir = args.repo.join("inbox").join(&slug);
     std::fs::create_dir_all(&dir).map_err(|e| format!("create {dir:?}: {e}"))?;
-    std::fs::write(dir.join("article.mdx"), &draft.markdown)
-        .map_err(|e| format!("article.mdx: {e}"))?;
+    let article = dir.join("article.mdx");
+    std::fs::write(&article, &draft.markdown).map_err(|e| format!("article.mdx: {e}"))?;
     std::fs::write(
         dir.join("meta.json"),
         serde_json::to_string_pretty(&serde_json::json!({
@@ -88,6 +88,7 @@ fn run() -> Result<serde_json::Value, String> {
             "title": draft.title,
             "subtitle": draft.subtitle,
             "date": today(),
+            "lint_score": score_article(&article),
         }))
         .unwrap(),
     )
@@ -110,6 +111,31 @@ fn run() -> Result<serde_json::Value, String> {
         "files": files,
         "state": "inbox — move to drafts/ to approve for push",
     }))
+}
+
+/// Optional quality gate: if `tidy-score-text` (tidyagent-prose) is on
+/// PATH, score the article and return `{total, verdict}`. Missing tool
+/// or a failed run records null — the gate informs, it never blocks.
+fn score_article(path: &Path) -> serde_json::Value {
+    let out = match std::process::Command::new("tidy-score-text").arg(path).output() {
+        Ok(o) if o.status.success() => o.stdout,
+        Ok(o) => {
+            eprintln!(
+                "tidy-draft-daily: tidy-score-text failed: {}",
+                String::from_utf8_lossy(&o.stderr).trim()
+            );
+            return serde_json::Value::Null;
+        }
+        Err(_) => return serde_json::Value::Null, // not installed
+    };
+    let Ok(v) = serde_json::from_slice::<serde_json::Value>(&out) else {
+        return serde_json::Value::Null;
+    };
+    serde_json::json!({
+        "total": v["result"]["lint"]["total"],
+        "verdict": v["result"]["lint"]["verdict"],
+        "input_sha256": v["provenance"]["input_sha256"],
+    })
 }
 
 /// Today's UTC date as `YYYY-MM-DD` (days-since-epoch → civil).
