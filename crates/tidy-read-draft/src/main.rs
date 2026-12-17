@@ -5,8 +5,8 @@
 use clap::Parser;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use tidy_substack::draftbridge::{DraftOutbox, FileOutbox};
 use tidy_substack::SubstackClient;
+use tidy_substack::draftbridge::{DraftOutbox, FileOutbox};
 
 #[derive(Parser)]
 #[command(about = "Reads one draft by id.")]
@@ -34,12 +34,15 @@ fn main() -> ExitCode {
                 ExitCode::SUCCESS
             }
             Err(_) => {
-                eprintln!("tidy-read-draft/outbox check_what_happened: local packet verification failed");
+                eprintln!(
+                    "tidy-read-draft/outbox check_what_happened: local packet verification failed"
+                );
                 ExitCode::from(74)
             }
         };
     }
-    match SubstackClient::from_env().and_then(|c| c.read_draft(args.id.expect("required by clap"))) {
+    match SubstackClient::from_env().and_then(|c| c.read_draft(args.id.expect("required by clap")))
+    {
         Ok(v) => {
             println!("{}", serde_json::to_string_pretty(&v).unwrap());
             ExitCode::SUCCESS
