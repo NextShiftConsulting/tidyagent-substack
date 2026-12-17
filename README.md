@@ -12,6 +12,15 @@ Substack cookbook for TidyAgent, by Next Shift Consulting LLC.
 Each recipe is a small binary named `tidy-<verb>-<object>`; shared calls
 and the Markdown→ProseMirror converter live in `tidy-substack`.
 
+## Install
+
+`tidy-get` (in
+[tidyagent](https://github.com/NextShiftConsulting/tidyagent))
+installs all of these recipes as ready-made binaries — no Rust
+needed. Each recipe also has its own installer on the
+[Releases](https://github.com/NextShiftConsulting/tidyagent-substack/releases)
+page. To build from source: `cargo install --path crates/<recipe>`.
+
 ## Recipes
 
 | Recipe | Endpoint | Side effects |
@@ -34,15 +43,10 @@ there is a cancel window, and the agent never presses the email trigger.
 
 ## Credentials
 
-The credential plane is `r-swarm-auth` (KI-9). Recipes read only the
-environment the gateway injects:
-
-```bash
-r-swarm-auth run \
-  --env SUBSTACK_SESSION_TOKEN=<logical-name> \
-  --env SUBSTACK_PUBLICATION_URL=<logical-name> \
-  -- tidy-check-substack
-```
+Every recipe reads `SUBSTACK_SESSION_TOKEN` and
+`SUBSTACK_PUBLICATION_URL` from its environment — set them any way
+you like, directly or through a credential service that injects them
+at launch. The recipe only ever sees its environment.
 
 `SUBSTACK_SESSION_TOKEN` is the `connect.sid` cookie value of a logged-in
 substack.com session, copied verbatim (`s%3A...` encoded). Custom-domain
