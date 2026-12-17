@@ -8,7 +8,7 @@
 //! shows the normalized form, so schema drift is observable, not silent.
 
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Parser, Tag, TagEnd};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 struct Frame {
     node: Value,
@@ -98,7 +98,9 @@ pub fn markdown_to_doc(md: &str) -> Value {
                 Tag::Link { dest_url, .. } => {
                     marks.push(json!({"type": "link", "attrs": {"href": dest_url.to_string()}}))
                 }
-                Tag::Image { dest_url, title, .. } => {
+                Tag::Image {
+                    dest_url, title, ..
+                } => {
                     // No upload here — degrade to a captioned-looking
                     // paragraph linking the source URL.
                     stack.push(Frame::new("paragraph"));
@@ -141,4 +143,55 @@ pub fn markdown_to_doc(md: &str) -> Value {
     }
 
     stack.pop().unwrap().node
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn paragraph_and_marks() {
+        let doc = markdown_to_doc("hello **bold** *em* [x](https://a.b)");
+        let p = &doc["content"][0];
+        assert_eq!(p["type"], "paragraph");
+        let texts = p["content"].as_array().unwrap();
+        assert_eq!(texts[0]["text"], "hello ");
+        let bold = &texts[1];
+        assert_eq!(bold["text"], "bold");
+        assert!(
+            bold["marks"]
+                .as_array()
+                .unwrap()
+                .contains(&json!({"type":"strong"}))
+        );
+        let link = texts.iter().find(|t| t["text"] == "x").unwrap();
+        assert_eq!(link["marks"][0]["attrs"]["href"], "https://a.b");
+    }
+
+    #[test]
+    fn heading_and_lists() {
+        let doc = markdown_to_doc("## Title\n\n- one\n- two");
+        let h = &doc["content"][0];
+        assert_eq!(h["type"], "heading");
+        assert_eq!(h["attrs"]["level"], 2);
+        let list = &doc["content"][1];
+        assert_eq!(list["type"], "bullet_list");
+        assert_eq!(list["content"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn code_block_keeps_verbatim() {
+        let doc = markdown_to_doc("```\nfn main() {}\n```");
+        let cb = &doc["content"][0];
+        assert_eq!(cb["type"], "code_block");
+        assert_eq!(cb["content"][0]["text"], "fn main() {}\n");
+    }
+
+    #[test]
+    fn doc_root_shape() {
+        let doc = markdown_to_doc("hi");
+        assert_eq!(doc["type"], "doc");
+        assert!(doc["content"].is_array());
+    }
 }

@@ -18,7 +18,9 @@ struct Args {
 
 fn main() -> ExitCode {
     let args = Args::parse();
-    match SubstackClient::from_env().and_then(|c| c.list_posts(args.limit, args.audience.as_deref())) {
+    match SubstackClient::from_env()
+        .and_then(|c| c.list_posts(args.limit, args.audience.as_deref()))
+    {
         Ok(v) => {
             println!("{}", serde_json::to_string_pretty(&v).unwrap());
             ExitCode::SUCCESS
