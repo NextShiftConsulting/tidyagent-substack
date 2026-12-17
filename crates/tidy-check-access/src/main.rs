@@ -14,7 +14,15 @@ fn main() -> ExitCode {
     let _args = Args::parse();
     match SubstackClient::from_env().and_then(|c| c.check_access()) {
         Ok(v) => {
-            println!("{}", serde_json::to_string_pretty(&v).unwrap());
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "domain": tidy_substack::DOMAIN,
+                    "contract": tidy_substack::PROBE_CONTRACT,
+                    "access": v,
+                }))
+                .unwrap()
+            );
             ExitCode::SUCCESS
         }
         Err(e) => {
