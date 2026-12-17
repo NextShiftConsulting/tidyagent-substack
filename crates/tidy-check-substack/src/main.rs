@@ -1,6 +1,6 @@
 //! `tidy-check-substack` — proves the Substack session and names the user.
 //! Wraps `user/profile/self`: returns user id + publicationUsers. No
-//! side effects. Requires SUBSTACK_SESSION_TOKEN + SUBSTACK_PUBLICATION_URL.
+//! side effects. Requires SUBSTACK_EMAIL, SUBSTACK_PASSWORD, SUBSTACK_PUBLICATION_URL.
 
 use clap::Parser;
 use std::process::ExitCode;
@@ -17,7 +17,7 @@ struct Args {
 fn main() -> ExitCode {
     let args = Args::parse();
     if args.credentials_only {
-        let names = ["SUBSTACK_SESSION_TOKEN", "SUBSTACK_PUBLICATION_URL"];
+        let names = ["SUBSTACK_EMAIL", "SUBSTACK_PASSWORD", "SUBSTACK_PUBLICATION_URL"];
         let present = names.map(|name| std::env::var_os(name).is_some_and(|v| !v.is_empty()));
         println!(
             "{}",
