@@ -57,6 +57,26 @@ a command, config, log or Git repository. Leave the local weekly job
 uncredentialed. Provisioning a remote credential and enabling delivery
 require separate owner authorization and a supported integration.
 
+## Password-based adapter candidate (not implemented)
+
+The maintained community `python-substack` package documents a convenient
+email/password + publication URL interface and a Markdown-to-unpublished-draft
+operation. It is a reference for the Rust interface, not an official Substack
+write API or a production dependency.
+
+If an acceptable authenticated write interface becomes available, propose
+`SUBSTACK_EMAIL`, `SUBSTACK_PASSWORD`, and `SUBSTACK_PUBLICATION_URL`
+as distinct launch-injected names. The application must not load a dotenv file,
+persist a session, automate around an access denial, or treat the presence
+check as valid login. Test only against a publication the credential owner
+explicitly authorizes; use a synthetic draft and verify its returned identity
+and unpublished state by reading it back. Require manual handling of any
+sign-in challenge. A 401/403 or human verification requirement is a permission
+blocker, not a retry or a reason to switch authentication methods.
+
+Reference: [python-substack authentication](https://github.com/ma2za/python-substack/blob/main/docs/authentication.md)
+and [draft-only Markdown interface](https://pypi.org/project/python-substack/).
+
 ## Release gate
 
 - Verify format, Clippy, and the workspace tests using the Rust toolchain.
