@@ -5,7 +5,9 @@
 
 use clap::Parser;
 use std::io::Read;
+use std::path::PathBuf;
 use std::process::ExitCode;
+use tidy_substack::draftbridge::{Draft, DraftOutbox, FileOutbox};
 use tidy_substack::{SubstackClient, prose};
 
 #[derive(Parser)]
@@ -26,6 +28,15 @@ struct Args {
     /// Replace this draft instead of creating a new one.
     #[arg(long)]
     id: Option<u64>,
+    /// Local DraftBridge directory. No network or credential access.
+    #[arg(long, requires_all = ["issue_id", "author"], conflicts_with_all = ["id", "dry_run", "audience"])]
+    outbox: Option<PathBuf>,
+    /// Stable editorial issue identifier (local outbox only).
+    #[arg(long, requires = "outbox")]
+    issue_id: Option<String>,
+    /// Editorial byline (local outbox only).
+    #[arg(long, requires = "outbox")]
+    author: Option<String>,
     /// Print the would-be payload without POSTing.
     #[arg(long)]
     dry_run: bool,
@@ -51,6 +62,30 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    if let Some(root) = args.outbox {
+        let draft = Draft {
+            issue_id: args.issue_id.expect("required by clap"),
+            title: args.title,
+            subtitle: args.subtitle.unwrap_or_default(),
+            author: args.author.expect("required by clap"),
+            body_markdown: md,
+        };
+        if draft.validate().is_err() {
+            eprintln!("tidy-write-draft/input fix_the_input: invalid local draft");
+            return ExitCode::from(64);
+        }
+        return match FileOutbox::new(root).and_then(|store| store.prepare(&draft)) {
+            Ok(receipt) => {
+                println!("{}", serde_json::to_string(&receipt).unwrap());
+                ExitCode::SUCCESS
+            }
+            Err(_) => {
+                eprintln!("tidy-write-draft/outbox check_what_happened: local packet could not be written or verified");
+                ExitCode::from(74)
+            }
+        };
+    }
+
     let doc = prose::markdown_to_doc(&md);
 
     if args.dry_run {
