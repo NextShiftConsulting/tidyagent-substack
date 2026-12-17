@@ -5,8 +5,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     error::Error,
-    fs,
-    io,
+    fs, io,
     path::{Path, PathBuf},
 };
 
@@ -79,22 +78,34 @@ fn invalid(message: &str) -> Box<dyn Error + Send + Sync> {
 }
 
 fn validate_issue(id: &str) -> Result<()> {
-    if id.is_empty() || id.len() > 64 || !id.bytes().all(|b| {
-        b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_'
-    }) || !id.as_bytes()[0].is_ascii_alphanumeric() {
-        return Err(invalid("issue_id must be 1–64 lowercase ASCII letters, digits, hyphens or underscores, beginning with a letter or digit"));
+    if id.is_empty()
+        || id.len() > 64
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+        || !id.as_bytes()[0].is_ascii_alphanumeric()
+    {
+        return Err(invalid(
+            "issue_id must be 1–64 lowercase ASCII letters, digits, hyphens or underscores, beginning with a letter or digit",
+        ));
     }
     // Reserve DOS device basenames for Windows compatibility.
     if matches!(id, "con" | "prn" | "aux" | "nul")
-        || (id.len() == 4 && (id.starts_with("com") || id.starts_with("lpt"))
-            && id.as_bytes()[3].is_ascii_digit()) {
+        || (id.len() == 4
+            && (id.starts_with("com") || id.starts_with("lpt"))
+            && id.as_bytes()[3].is_ascii_digit())
+    {
         return Err(invalid("issue_id is a reserved Windows device name"));
     }
     Ok(())
 }
 
 fn validate_revision(revision: &str) -> Result<()> {
-    if revision.len() != 64 || !revision.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+    if revision.len() != 64
+        || !revision
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
         return Err(invalid("revision must be a lowercase SHA-256 hex digest"));
     }
     Ok(())
@@ -108,9 +119,13 @@ impl Draft {
             ("subtitle", &self.subtitle, 2048),
             ("author", &self.author, 512),
         ] {
-            if value.len() > limit || (name != "subtitle" && value.trim().is_empty())
-                || value.chars().any(char::is_control) {
-                return Err(invalid(&format!("invalid {name}: use a single line within {limit} bytes")));
+            if value.len() > limit
+                || (name != "subtitle" && value.trim().is_empty())
+                || value.chars().any(char::is_control)
+            {
+                return Err(invalid(&format!(
+                    "invalid {name}: use a single line within {limit} bytes"
+                )));
             }
         }
         if self.body_markdown.trim().is_empty() || self.body_markdown.len() > MAX_BODY {
@@ -129,7 +144,8 @@ fn digest(data: &[u8]) -> String {
 
 pub fn render_body(markdown: &str) -> String {
     let mut rendered = String::new();
-    let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_FOOTNOTES;
+    let options =
+        Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_FOOTNOTES;
     html::push_html(&mut rendered, Parser::new_ext(markdown, options));
     // Strip active HTML, scriptable URLs, and remote image loads. Images remain
     // in original Markdown and can be manually reviewed and inserted by editor.
@@ -168,7 +184,10 @@ fn ensure_directory(path: &Path) -> Result<()> {
 
 fn read_regular(path: &Path) -> Result<Vec<u8>> {
     let metadata = fs::symlink_metadata(path)?;
-    if metadata.file_type().is_symlink() || !metadata.is_file() || metadata.len() > (MAX_BODY as u64 * 8) {
+    if metadata.file_type().is_symlink()
+        || !metadata.is_file()
+        || metadata.len() > (MAX_BODY as u64 * 8)
+    {
         return Err(invalid("unexpected file type or oversized packet file"));
     }
     Ok(fs::read(path)?)
@@ -178,7 +197,9 @@ impl FileOutbox {
     pub fn new(root: impl AsRef<Path>) -> Result<Self> {
         fs::create_dir_all(root.as_ref())?;
         ensure_directory(root.as_ref())?;
-        Ok(Self { root: fs::canonicalize(root)? })
+        Ok(Self {
+            root: fs::canonicalize(root)?,
+        })
     }
 
     fn packet_path(&self, issue: &str, revision: &str) -> Result<PathBuf> {
@@ -203,10 +224,15 @@ impl FileOutbox {
             || read_regular(&dir.join("body.html"))? != expected_html.as_bytes()
             || read_regular(&dir.join("title.txt"))? != draft.title.as_bytes()
             || read_regular(&dir.join("subtitle.txt"))? != draft.subtitle.as_bytes()
-            || read_regular(&dir.join("author.txt"))? != draft.author.as_bytes() {
+            || read_regular(&dir.join("author.txt"))? != draft.author.as_bytes()
+        {
             return Err(invalid("packet content integrity mismatch"));
         }
-        Ok(Receipt { manifest: stored, packet_path: dir, reused_existing: reused })
+        Ok(Receipt {
+            manifest: stored,
+            packet_path: dir,
+            reused_existing: reused,
+        })
     }
 }
 
@@ -220,10 +246,15 @@ impl DraftOutbox for FileOutbox {
         if final_dir.exists() {
             return self.get(&draft.issue_id, &manifest.revision);
         }
-        let stage = tempfile::Builder::new().prefix(".staging-").tempdir_in(&issue_dir)?;
+        let stage = tempfile::Builder::new()
+            .prefix(".staging-")
+            .tempdir_in(&issue_dir)?;
         let p = stage.path();
         fs::write(p.join("draft.json"), serde_json::to_vec_pretty(draft)?)?;
-        fs::write(p.join("manifest.json"), serde_json::to_vec_pretty(&manifest)?)?;
+        fs::write(
+            p.join("manifest.json"),
+            serde_json::to_vec_pretty(&manifest)?,
+        )?;
         fs::write(p.join("body.md"), &draft.body_markdown)?;
         fs::write(p.join("body.html"), html)?;
         fs::write(p.join("title.txt"), &draft.title)?;
@@ -250,7 +281,8 @@ impl DraftOutbox for FileOutbox {
         let body_html = String::from_utf8(read_regular(&receipt.packet_path.join("body.html"))?)?;
         // Check content read for handoff again against the verified manifest.
         if digest(body_markdown.as_bytes()) != receipt.manifest.body_sha256
-            || digest(body_html.as_bytes()) != receipt.manifest.html_sha256 {
+            || digest(body_html.as_bytes()) != receipt.manifest.html_sha256
+        {
             return Err(invalid("packet changed during handoff"));
         }
         Ok(Handoff {
@@ -270,19 +302,29 @@ impl DraftOutbox for FileOutbox {
         let mut result = Vec::new();
         for issue in fs::read_dir(&self.root)? {
             let issue = issue?;
-            if !issue.file_type()?.is_dir() { continue; }
+            if !issue.file_type()?.is_dir() {
+                continue;
+            }
             let issue_id = issue.file_name().to_string_lossy().into_owned();
-            if validate_issue(&issue_id).is_err() { continue; }
+            if validate_issue(&issue_id).is_err() {
+                continue;
+            }
             for revision in fs::read_dir(issue.path())? {
                 let revision = revision?;
-                if !revision.file_type()?.is_dir() { continue; }
+                if !revision.file_type()?.is_dir() {
+                    continue;
+                }
                 let rev = revision.file_name().to_string_lossy().into_owned();
-                if validate_revision(&rev).is_err() { continue; }
+                if validate_revision(&rev).is_err() {
+                    continue;
+                }
                 result.push(self.get(&issue_id, &rev)?);
             }
         }
-        result.sort_by(|a, b| (&a.manifest.issue_id, &a.manifest.revision)
-            .cmp(&(&b.manifest.issue_id, &b.manifest.revision)));
+        result.sort_by(|a, b| {
+            (&a.manifest.issue_id, &a.manifest.revision)
+                .cmp(&(&b.manifest.issue_id, &b.manifest.revision))
+        });
         Ok(result)
     }
 }
