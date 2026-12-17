@@ -2,9 +2,11 @@ use tidy_substack::draftbridge::{DeliveryStatus, Draft, DraftOutbox, FileOutbox,
 
 fn draft() -> Draft {
     Draft {
-        issue_id: "issue-01".into(), title: "Who decides?".into(),
-        subtitle:"An editorial draft".into(), author:"Rudy Martin".into(),
-        body_markdown:"## Heading\n\n**Evidence:** [Source](https://example.org)".into(),
+        issue_id: "issue-01".into(),
+        title: "Who decides?".into(),
+        subtitle: "An editorial draft".into(),
+        author: "Rudy Martin".into(),
+        body_markdown: "## Heading\n\n**Evidence:** [Source](https://example.org)".into(),
     }
 }
 
@@ -14,7 +16,10 @@ fn prepare_verify_and_reuse() {
     let store = FileOutbox::new(dir.path()).unwrap();
     let record = store.prepare(&draft()).unwrap();
     assert!(!record.reused_existing);
-    assert_eq!(record.manifest.delivery_status, DeliveryStatus::PreparedLocally);
+    assert_eq!(
+        record.manifest.delivery_status,
+        DeliveryStatus::PreparedLocally
+    );
     assert!(!record.manifest.remote_draft_verified);
     assert!(record.manifest.remote_draft_id.is_none());
     assert!(record.packet_path.join("body.html").is_file());
@@ -22,7 +27,9 @@ fn prepare_verify_and_reuse() {
     assert!(repeated.reused_existing);
     assert_eq!(repeated.manifest, record.manifest);
     assert_eq!(store.list().unwrap().len(), 1);
-    let handoff = store.handoff("issue-01", &record.manifest.revision).unwrap();
+    let handoff = store
+        .handoff("issue-01", &record.manifest.revision)
+        .unwrap();
     assert!(handoff.body_html.contains("<strong>Evidence:</strong>"));
     assert_eq!(handoff.body_markdown, draft().body_markdown);
     assert!(!handoff.receipt.manifest.remote_draft_verified);
@@ -38,7 +45,13 @@ fn edited_draft_creates_a_new_revision_without_overwriting() {
     let second = store.prepare(&edited).unwrap();
     assert_ne!(first.manifest.revision, second.manifest.revision);
     assert_eq!(store.list().unwrap().len(), 2);
-    assert_eq!(store.get("issue-01", &first.manifest.revision).unwrap().manifest, first.manifest);
+    assert_eq!(
+        store
+            .get("issue-01", &first.manifest.revision)
+            .unwrap()
+            .manifest,
+        first.manifest
+    );
 }
 
 #[test]
@@ -68,10 +81,11 @@ fn reject_path_traversal_and_empty_content() {
 
 #[test]
 fn sanitize_html_and_prevent_remote_image_loads() {
-    let html = render_body("<script>alert(1)</script>\n\n![tracking](https://example.org/pixel.png)\n\n[unsafe](javascript:alert(1))\n\n**Safe**");
+    let html = render_body(
+        "<script>alert(1)</script>\n\n![tracking](https://example.org/pixel.png)\n\n[unsafe](javascript:alert(1))\n\n**Safe**",
+    );
     assert!(!html.contains("<script"));
     assert!(!html.contains("<img"));
     assert!(!html.contains("href=\"javascript:"));
     assert!(html.contains("<strong>Safe</strong>"));
 }
-
