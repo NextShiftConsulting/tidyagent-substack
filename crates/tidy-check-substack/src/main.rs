@@ -17,7 +17,11 @@ struct Args {
 fn main() -> ExitCode {
     let args = Args::parse();
     if args.credentials_only {
-        let names = ["SUBSTACK_EMAIL", "SUBSTACK_PASSWORD", "SUBSTACK_PUBLICATION_URL"];
+        let names = [
+            "SUBSTACK_EMAIL",
+            "SUBSTACK_PASSWORD",
+            "SUBSTACK_PUBLICATION_URL",
+        ];
         let present = names.map(|name| std::env::var_os(name).is_some_and(|v| !v.is_empty()));
         println!(
             "{}",
