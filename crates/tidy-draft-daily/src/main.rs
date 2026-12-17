@@ -117,7 +117,11 @@ fn run() -> Result<serde_json::Value, String> {
 /// PATH, score the article and return `{total, verdict}`. Missing tool
 /// or a failed run records null — the gate informs, it never blocks.
 fn score_article(path: &Path) -> serde_json::Value {
-    let out = match std::process::Command::new("tidy-score-text").arg(path).output() {
+    let out = match std::process::Command::new("tidy-score-text")
+        .args(["--style", "editorial"])
+        .arg(path)
+        .output()
+    {
         Ok(o) if o.status.success() => o.stdout,
         Ok(o) => {
             eprintln!(
