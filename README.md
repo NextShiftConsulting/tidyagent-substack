@@ -82,19 +82,25 @@ tidy-schedule-release 123 --at 2026-12-20T15:00:00.000Z
 # {"id":123,"scheduled_release":"2026-12-20T15:00:00.000Z", ...}
 ```
 
-## Development
+## Adding new recipes
 
-Only needed if you want to change this code — you can skip the rest
-of the page otherwise. `cargo clippy` checks the code for problems;
-`cargo test` runs the tests that prove it still works:
+A recipe is one small program that wraps one API call — adding one
+is the normal way to make this cookbook do more, not a big rewrite.
+The [guide in tidyagent](https://github.com/NextShiftConsulting/tidyagent/blob/main/docs/ADDING-A-RECIPE.md)
+walks through a whole example end to end; public names are reviewed
+against [docs/NAMING-REVIEW.md](docs/NAMING-REVIEW.md). Share what
+you build by opening a pull request — or publish your own
+`tidyagent-<domain>` repository and `tidy-get` installs it the same
+way.
+
+To check your work before sending it — `cargo clippy` checks the
+code for problems and `cargo test` runs the tests that prove it
+still works:
 
 ```bash
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 ```
-
-Every public name passes the naming review — see
-[docs/NAMING-REVIEW.md](docs/NAMING-REVIEW.md).
 
 ## License
 

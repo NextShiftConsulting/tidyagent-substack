@@ -34,7 +34,7 @@ Searched crates.io (`/api/v1/crates/<name>`) on 2026-12-17:
 - Recipe names mirror the tidyagent-slack set (checked there first);
   `tidy-check-substack` is intentionally the same name for the same meaning.
 
-## Not in glossary — sent to Rudy
+## Not in glossary — sent to the maintainer
 
 | Word | Where used | Proposal |
 |---|---|---|
