@@ -35,47 +35,48 @@ Only the editor can authorize publication. A local receipt must never be
 reported as a remote draft. Remote delivery is explicitly out of scope
 pending a supported and authorized write mechanism.
 
-## Credential infrastructure
+## Credential infrastructure and session scope
 
-Follow the same launch-only injection convention as tidyagent-slack. The
-credential gateway resolves logical names and injects the child environment;
-the adapter must never read a credential store, a browser profile, or a
-dotenv file. The current legacy engine's contract includes these names:
+The launch boundary remains `r-swarm-auth` → `tidy-auth` / `tidy-run` →
+cookbook process environment. The cookbook's `DOMAIN` and `ENV_VARS` are
+collected by the existing composition root. No new credential store.
 
-| Name | Purpose |
+| Name | Meaning |
 |---|---|
-| `SUBSTACK_SESSION_TOKEN` | Legacy session credential; rotation and access policy are the credential owner's responsibility. |
-| `SUBSTACK_PUBLICATION_URL` | Publication target, not a secret. |
-| `TIDY_SUBSTACK_API` | Test seam only; not part of the production credential contract. |
+| `SUBSTACK_EMAIL` | Account identifier |
+| `SUBSTACK_PASSWORD` | Account password |
+| `SUBSTACK_PUBLICATION_URL` | Exact publication origin (HTTPS) |
+| `TIDY_SUBSTACK_API` | Retained optional legacy name; production rejects any override |
 
-Run `tidy-check-substack --credentials-only` inside the credential gateway's
-normal child-process launch boundary to validate **presence only**. This
-returns names, present/missing status, and `remote_access_verified: false`.
-It does not prove a credential valid, an identity authorized, or a draft
-saved. Do not supply a session copied from a chat or expose credentials in
-a command, config, log or Git repository. Leave the local weekly job
-uncredentialed. Provisioning a remote credential and enabling delivery
-require separate owner authorization and a supported integration.
+The production adapter creates a process-local cookie jar, submits the
+password only to the fixed Substack issuer, checks the account's publication
+membership, and does not follow redirects. It refuses a missing or ambiguous
+publication, permission denial, or response requiring human review. URL scope
+and cookie domain policy must both match; no session forwarding to custom domains.
+The server session is not equivalent to an AWS STS policy: our client
+enforces a separate draft-only write allowlist. Never persist cookies or
+passwords. `tidy-check-substack --credentials-only` is a name-presence check,
+not a proof of successful login. `tidy-check-substack` establishes the session
+and verifies publication membership.
 
-## Password-based adapter candidate (not implemented)
+With an approved credential-enabled runner, check membership and then run the
+synthetic draft test, not a production publication or release command. For
+example (logical names may differ in the credential infrastructure):
 
-The maintained community `python-substack` package documents a convenient
-email/password + publication URL interface and a Markdown-to-unpublished-draft
-operation. It is a reference for the Rust interface, not an official Substack
-write API or a production dependency.
+```sh
+r-swarm-auth run --env SUBSTACK_EMAIL --env SUBSTACK_PASSWORD --env SUBSTACK_PUBLICATION_URL -- tidy-run --domain substack -- tidy-check-substack
+r-swarm-auth run --env SUBSTACK_EMAIL --env SUBSTACK_PASSWORD --env SUBSTACK_PUBLICATION_URL -- tidy-run --domain substack -- tidy-write-draft --title "Integration test — unpublished" --file synthetic.md
+```
 
-If an acceptable authenticated write interface becomes available, propose
-`SUBSTACK_EMAIL`, `SUBSTACK_PASSWORD`, and `SUBSTACK_PUBLICATION_URL`
-as distinct launch-injected names. The application must not load a dotenv file,
-persist a session, automate around an access denial, or treat the presence
-check as valid login. Test only against a publication the credential owner
-explicitly authorizes; use a synthetic draft and verify its returned identity
-and unpublished state by reading it back. Require manual handling of any
-sign-in challenge. A 401/403 or human verification requirement is a permission
-blocker, not a retry or a reason to switch authentication methods.
+The write performs the readback in the same session, and returns the draft ID
+only after matching its title and editor document. A permission failure is
+terminal. An ambiguous write requires reconciliation. No credential values
+are logged. Live access must be verified independently, and no browser
+sessions are imported.
 
-Reference: [python-substack authentication](https://github.com/ma2za/python-substack/blob/main/docs/authentication.md)
-and [draft-only Markdown interface](https://pypi.org/project/python-substack/).
+Reference: [python-substack authentication](https://github.com/ma2za/python-substack/blob/main/docs/authentication.md).
+The interface is unofficial; an interactive challenge or denied action
+requires human review. This repository's CI uses synthetic local fixtures only.
 
 ## Release gate
 
@@ -84,7 +85,6 @@ and [draft-only Markdown interface](https://pypi.org/project/python-substack/).
 - Verify the local recipes without an injected credential and without egress.
 - Verify identical and edited revisions, tampering rejection, safe HTML,
   and that local receipts never claim a remote draft.
-- Before enabling a future remote adapter, require a publication-bound
-  credential, a least-privilege draft-write capability, explicit approval,
-  an idempotency strategy and a verified read-back receipt. On permission
-  failure stop; on ambiguous writes reconcile before any retry.
+- Before enabling remote automation, verify the publication-bound session and
+  readback on an authorized host. On permission failure stop; on ambiguous
+  writes reconcile before any retry.
