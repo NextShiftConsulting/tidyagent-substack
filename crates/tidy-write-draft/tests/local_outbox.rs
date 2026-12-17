@@ -20,7 +20,15 @@ fn local_outbox_is_idempotent_without_credentials_or_network() {
         Command::new(env!("CARGO_BIN_EXE_tidy-write-draft"))
             .args(["--outbox"])
             .arg(&work)
-            .args(["--issue-id", "test-001", "--author", "Editor", "--title", "Example", "--file"])
+            .args([
+                "--issue-id",
+                "test-001",
+                "--author",
+                "Editor",
+                "--title",
+                "Example",
+                "--file",
+            ])
             .arg(&source)
             .env_remove("SUBSTACK_SESSION_TOKEN")
             .env("SUBSTACK_PUBLICATION_URL", "invalid-url")
