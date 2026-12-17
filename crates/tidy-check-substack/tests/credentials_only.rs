@@ -12,7 +12,9 @@ fn presence_probe_never_verifies_remote_access_or_prints_values() {
             .env("SUBSTACK_PUBLICATION_URL", "synthetic-url")
             .env("TIDY_SUBSTACK_API", "invalid-url");
         if with_placeholder {
-            command.env("SUBSTACK_EMAIL", "fixture@example.test").env("SUBSTACK_PASSWORD", "synthetic-placeholder");
+            command
+                .env("SUBSTACK_EMAIL", "fixture@example.test")
+                .env("SUBSTACK_PASSWORD", "synthetic-placeholder");
         }
         command.output().unwrap()
     };
