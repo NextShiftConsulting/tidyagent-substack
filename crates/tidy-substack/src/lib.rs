@@ -114,8 +114,8 @@ struct DraftScope {
 
 /// An HTTPS origin, with no embedded credentials, path, or query.
 fn publication_origin(raw: &str, test: bool) -> Result<Url, SubstackError> {
-    let url = Url::parse(raw)
-        .map_err(|_| SubstackError::Config("invalid publication URL".into()))?;
+    let url =
+        Url::parse(raw).map_err(|_| SubstackError::Config("invalid publication URL".into()))?;
     if (!test && url.scheme() != "https")
         || !matches!(url.scheme(), "https" | "http")
         || url.host_str().is_none()
@@ -126,7 +126,9 @@ fn publication_origin(raw: &str, test: bool) -> Result<Url, SubstackError> {
         || url.query().is_some()
         || url.fragment().is_some()
     {
-        return Err(SubstackError::Config("expected a publication origin".into()));
+        return Err(SubstackError::Config(
+            "expected a publication origin".into(),
+        ));
     }
     Ok(url)
 }
@@ -144,16 +146,18 @@ fn json_response(res: Response) -> Result<Value, SubstackError> {
             body: "response body withheld".into(),
         });
     }
-    res.json().map_err(|_| {
-        SubstackError::Permission("response was not verified JSON; stop and review")
-    })
+    res.json()
+        .map_err(|_| SubstackError::Permission("response was not verified JSON; stop and review"))
 }
 
 /// Exact membership matching; no substring host match or fallback to a
 /// different publication. Custom-domain sessions must work on their own.
 fn bind_scope(profile: &Value, origin: &Url) -> Result<DraftScope, SubstackError> {
     let denied = || SubstackError::Permission("publication membership not verified");
-    let user_id = profile.get("id").and_then(Value::as_u64).ok_or_else(denied)?;
+    let user_id = profile
+        .get("id")
+        .and_then(Value::as_u64)
+        .ok_or_else(denied)?;
     let host = origin.host_str().ok_or_else(denied)?;
     let users = profile
         .get("publicationUsers")
@@ -164,9 +168,8 @@ fn bind_scope(profile: &Value, origin: &Url) -> Result<DraftScope, SubstackError
         let custom = publication["custom_domain"].as_str();
         let subdomain = publication["subdomain"].as_str();
         custom.is_some_and(|domain| domain.eq_ignore_ascii_case(host))
-            || subdomain.is_some_and(|name| {
-                format!("{name}.substack.com").eq_ignore_ascii_case(host)
-            })
+            || subdomain
+                .is_some_and(|name| format!("{name}.substack.com").eq_ignore_ascii_case(host))
     });
     let mut matches = matches;
     let member = matches.next().ok_or_else(denied)?;
@@ -195,14 +198,20 @@ impl SubstackClient {
             .map_err(|_| SubstackError::Config("SUBSTACK_PUBLICATION_URL not set".into()))?;
         let origin = publication_origin(&pub_url, false)?;
         if std::env::var_os("TIDY_SUBSTACK_API").is_some() {
-            return Err(SubstackError::Config("test API override is disabled in production".into()));
+            return Err(SubstackError::Config(
+                "test API override is disabled in production".into(),
+            ));
         }
         let email = std::env::var("SUBSTACK_EMAIL").ok();
         let password = std::env::var("SUBSTACK_PASSWORD").ok();
         let credentials = match (email.as_deref(), password.as_deref()) {
             (None, None) => None,
             (Some(e), Some(p)) if !e.trim().is_empty() && !p.is_empty() => Some((e, p)),
-            _ => return Err(SubstackError::Permission("email and password must both be present")),
+            _ => {
+                return Err(SubstackError::Permission(
+                    "email and password must both be present",
+                ));
+            }
         };
         Self::connect(credentials, origin, API_ROOT, false)
     }
@@ -227,7 +236,9 @@ impl SubstackClient {
             // Do not supply fabricated verification tokens or retry failures.
             let res = http
                 .post(format!("{issuer}/api/v1/login"))
-                .json(&json!({"email": email, "password": password, "for_pub": "", "redirect": "/"}))
+                .json(
+                    &json!({"email": email, "password": password, "for_pub": "", "redirect": "/"}),
+                )
                 .send()?;
             let login = json_response(res)?;
             if login.get("error").is_some_and(|v| !v.is_null())
@@ -256,7 +267,9 @@ impl SubstackClient {
         if self.scope.is_some() {
             Ok(())
         } else {
-            Err(SubstackError::Permission("no verified publication session (read-only mode)"))
+            Err(SubstackError::Permission(
+                "no verified publication session (read-only mode)",
+            ))
         }
     }
 
@@ -271,19 +284,28 @@ impl SubstackClient {
         let base = format!("{}/api/v1/drafts", self.pub_url);
         let create = method == "POST" && url == base;
         let update = method == "PUT"
-            && url.strip_prefix(&format!("{base}/")).is_some_and(|id| {
-                !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit())
-            });
+            && url
+                .strip_prefix(&format!("{base}/"))
+                .is_some_and(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()));
         if !(create || update) {
-            return Err(SubstackError::Permission("operation outside draft-only session"));
+            return Err(SubstackError::Permission(
+                "operation outside draft-only session",
+            ));
         }
-        let req = if create { self.http.post(url) } else { self.http.put(url) };
+        let req = if create {
+            self.http.post(url)
+        } else {
+            self.http.put(url)
+        };
         json_response(req.json(body).send()?)
     }
 
     /// Redacted proof of verified publication membership from this session.
     pub fn check_access(&self) -> Result<Value, SubstackError> {
-        let scope = self.scope.as_ref().ok_or(SubstackError::Permission("no verified publication session"))?;
+        let scope = self
+            .scope
+            .as_ref()
+            .ok_or(SubstackError::Permission("no verified publication session"))?;
         Ok(json!({
             "user": {"id": scope.user_id},
             "publicationUser": {"id": scope.publication_user_id},
@@ -367,8 +389,12 @@ impl SubstackClient {
         if draft["id"].as_u64() != Some(id)
             || draft["draft_title"].as_str() != Some(title)
             || observed != *doc
-            || draft.get("published_at").is_some_and(|value| !value.is_null())
-            || draft.get("scheduled_release").is_some_and(|value| !value.is_null())
+            || draft
+                .get("published_at")
+                .is_some_and(|value| !value.is_null())
+            || draft
+                .get("scheduled_release")
+                .is_some_and(|value| !value.is_null())
             || draft.get("is_published") == Some(&Value::Bool(true))
         {
             return Err(failed());
@@ -531,11 +557,13 @@ impl SubstackClient {
 
     /// Only the membership selected at session establishment can be used.
     fn bylines(&self) -> Result<Value, SubstackError> {
-        let scope = self.scope.as_ref().ok_or(SubstackError::Permission("no verified publication session"))?;
+        let scope = self
+            .scope
+            .as_ref()
+            .ok_or(SubstackError::Permission("no verified publication session"))?;
         Ok(json!([{"id": scope.user_id, "publicationUserId": scope.publication_user_id}]))
     }
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -559,7 +587,9 @@ mod tests {
             std::thread::spawn(move || {
                 for (path, status, headers, body) in routes {
                     let (stream, _) = listener.accept().unwrap();
-                    stream.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+                    stream
+                        .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                        .unwrap();
                     let mut reader = BufReader::new(stream);
                     let mut request = String::new();
                     let mut size = 0usize;
@@ -570,7 +600,9 @@ mod tests {
                         if line.is_empty() {
                             break;
                         }
-                        if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length: ") {
+                        if let Some(value) =
+                            line.to_ascii_lowercase().strip_prefix("content-length: ")
+                        {
                             size = value.parse().unwrap();
                         }
                         request.push_str(line);
@@ -633,13 +665,30 @@ mod tests {
         assert_eq!(access["publication_id"], 10);
         assert_eq!(access["scope"], "draft_only");
         let receipt = client
-            .draft_create("Synthetic", None, &json!({"type":"doc","content":[]}), "everyone")
+            .draft_create(
+                "Synthetic",
+                None,
+                &json!({"type":"doc","content":[]}),
+                "everyone",
+            )
             .unwrap();
         assert_eq!(receipt["id"], 99);
         assert_eq!(receipt["remote_draft_verified"], true);
-        assert_eq!(client.draft_publish(99, true).unwrap_err().group(), "ask_for_permission");
-        assert_eq!(client.draft_schedule(99, "later", "everyone").unwrap_err().group(), "ask_for_permission");
-        assert_eq!(client.draft_delete(99).unwrap_err().group(), "ask_for_permission");
+        assert_eq!(
+            client.draft_publish(99, true).unwrap_err().group(),
+            "ask_for_permission"
+        );
+        assert_eq!(
+            client
+                .draft_schedule(99, "later", "everyone")
+                .unwrap_err()
+                .group(),
+            "ask_for_permission"
+        );
+        assert_eq!(
+            client.draft_delete(99).unwrap_err().group(),
+            "ask_for_permission"
+        );
         let requests: Vec<_> = stub.seen.iter().collect();
         assert_eq!(requests.len(), 4);
         assert!(requests[0].contains("fixture-not-a-real-password"));
@@ -667,8 +716,12 @@ mod tests {
     fn mismatched_membership_refuses_session() {
         let stub = Stub::start(vec![
             LOGIN,
-            ("GET /api/v1/user/profile/self ", 200, "",
-             r#"{"id":42,"publicationUsers":[{"id":77,"publication":{"id":10,"custom_domain":"wrong.example"}}]}"#),
+            (
+                "GET /api/v1/user/profile/self ",
+                200,
+                "",
+                r#"{"id":42,"publicationUsers":[{"id":77,"publication":{"id":10,"custom_domain":"wrong.example"}}]}"#,
+            ),
         ]);
         assert_eq!(stub.login().err().unwrap().group(), "ask_for_permission");
         assert_eq!(stub.seen.iter().count(), 2);
@@ -680,17 +733,29 @@ mod tests {
             LOGIN,
             PROFILE,
             ("POST /api/v1/drafts ", 200, "", r#"{"id":99}"#),
-            ("GET /api/v1/drafts/99 ", 200, "", r#"{"id":99,"draft_title":"Wrong","draft_body":{}}"#),
+            (
+                "GET /api/v1/drafts/99 ",
+                200,
+                "",
+                r#"{"id":99,"draft_title":"Wrong","draft_body":{}}"#,
+            ),
         ]);
         let client = stub.login().unwrap();
-        let error = client.draft_create("Synthetic", None, &json!({}), "everyone").unwrap_err();
+        let error = client
+            .draft_create("Synthetic", None, &json!({}), "everyone")
+            .unwrap_err();
         assert_eq!(error.group(), "check_what_happened");
         assert_eq!(stub.seen.iter().count(), 4);
     }
 
     #[test]
     fn production_origin_refuses_non_https_or_subpaths() {
-        for origin in ["http://example.test", "https://user:pwd@example.test", "https://example.test/x", "https://example.test/?x=1"] {
+        for origin in [
+            "http://example.test",
+            "https://user:pwd@example.test",
+            "https://example.test/x",
+            "https://example.test/?x=1",
+        ] {
             assert!(publication_origin(origin, false).is_err());
         }
     }
