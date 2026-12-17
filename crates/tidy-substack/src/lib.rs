@@ -33,7 +33,7 @@ const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) \
     AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 /// Domain tag — disambiguates same-named recipes across cookbooks.
-/// Emitted by `tidy-check-access` so the caller knows which
+/// Emitted by `tidy-check-substack` so the caller knows which
 /// implementation answered.
 pub const DOMAIN: &str = "substack";
 
@@ -45,7 +45,7 @@ pub const ENV_VARS: &[&str] = &[
     "TIDY_SUBSTACK_API",
 ];
 
-/// The shared probe contract. Every cookbook's `tidy-check-access`
+/// The shared probe contract. Every cookbook's `tidy-check-<domain>`
 /// emits this exact string, which makes the rule "same name ⇒ same
 /// contract" machine-checkable across cookbooks.
 pub const PROBE_CONTRACT: &str = "prove-credential-name-identity";

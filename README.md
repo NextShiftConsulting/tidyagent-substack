@@ -16,7 +16,7 @@ and the Markdown→ProseMirror converter live in `tidy-substack`.
 
 | Recipe | Endpoint | Side effects |
 |---|---|---|
-| `tidy-check-access` | `GET user/profile/self` | None. Proves the session; returns user + publicationUser ids. |
+| `tidy-check-substack` | `GET user/profile/self` | None. Proves the session; returns user + publicationUser ids. |
 | `tidy-list-posts` | `GET /api/v1/archive` | None. Public; works with no session. |
 | `tidy-list-drafts` | `GET /api/v1/drafts` | None. |
 | `tidy-read-draft` | `GET /api/v1/drafts/{id}` | None. Shows Substack's normalized doc. |
@@ -41,7 +41,7 @@ environment the gateway injects:
 r-swarm-auth run \
   --env SUBSTACK_SESSION_TOKEN=<logical-name> \
   --env SUBSTACK_PUBLICATION_URL=<logical-name> \
-  -- tidy-check-access
+  -- tidy-check-substack
 ```
 
 `SUBSTACK_SESSION_TOKEN` is the `connect.sid` cookie value of a logged-in

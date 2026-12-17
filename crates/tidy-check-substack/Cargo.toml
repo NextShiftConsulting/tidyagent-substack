@@ -1,5 +1,5 @@
 [package]
-name = "tidy-check-access"
+name = "tidy-check-substack"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
