@@ -34,16 +34,31 @@ page.
 
 ## Credentials
 
-Every recipe reads `SUBSTACK_SESSION_TOKEN` and
-`SUBSTACK_PUBLICATION_URL` from its environment — set them any way
-you like, directly or through a credential service that injects them
-at launch. The recipe only ever sees its environment.
+The legacy online engine reads `SUBSTACK_SESSION_TOKEN` and
+`SUBSTACK_PUBLICATION_URL` from its launch environment. Follow the
+tidyagent-slack credential-injection pattern: only the credential service
+may resolve secret values; recipes never read secret files. Local DraftBridge
+recipes require neither variable. The presence-only probe below does not
+validate a session or authorize a remote action. See the
+[credential boundary](docs/DRAFTBRIDGE.md#credential-infrastructure).
 
-`SUBSTACK_SESSION_TOKEN` is the `connect.sid` cookie value of a logged-in
-substack.com session, copied verbatim (`s%3A...` encoded). Custom-domain
-publications need a cookie issued on that domain.
-`SUBSTACK_PUBLICATION_URL` is the publication's base URL,
-e.g. `https://example.substack.com`.
+Do not copy browser cookies into source, configuration, or conversations.
+The legacy internal API is not a supported automated write interface.
+
+## Local editorial queue
+
+The DraftBridge integration provides draft-only local operation, without
+HTTP or account credentials. It is the supported path for unattended
+editorial preparation; it does **not** save a draft on Substack.
+
+- `tidy-write-draft --outbox ./outbox --issue-id issue-001 --author "Editorial team" --title "Example" --file article.md`
+- `tidy-list-drafts --outbox ./outbox`
+- `tidy-read-draft --outbox ./outbox --issue-id issue-001 --revision <revision>`
+- `tidy-check-substack --credentials-only` checks injected names only; it never verifies remote access.
+
+See [DraftBridge workflow](docs/DRAFTBRIDGE.md) for the receipt contract,
+credential boundary, and human review handoff. Do not use legacy publish,
+schedule, or unofficial write operations for the weekly editorial job.
 
 ## Recipes
 
