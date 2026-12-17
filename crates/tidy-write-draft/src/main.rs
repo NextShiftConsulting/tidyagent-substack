@@ -65,7 +65,13 @@ fn main() -> ExitCode {
     }
 
     let out = SubstackClient::from_env().and_then(|c| match args.id {
-        Some(id) => c.draft_update(id, &args.title, args.subtitle.as_deref(), &doc, &args.audience),
+        Some(id) => c.draft_update(
+            id,
+            &args.title,
+            args.subtitle.as_deref(),
+            &doc,
+            &args.audience,
+        ),
         None => c.draft_create(&args.title, args.subtitle.as_deref(), &doc, &args.audience),
     });
     match out {

@@ -23,6 +23,8 @@ Review against `NextShiftConsulting/tidyagent`:
 | Error codes | `tidy-substack/config`, `tidy-substack/http`, `tidy-substack/api`, `tidy-write-draft/input`, `tidy-write-note/input`, `tidy-write-note/empty_text`, `tidy-publish-post/not_confirmed` | `<program>/<problem>` | Pass |
 | Types | `SubstackClient`, `SubstackError` | — | Pass |
 | Env vars | `SUBSTACK_SESSION_TOKEN`, `SUBSTACK_PUBLICATION_URL` | standard names, not a glossary surface | Noted |
+| Env var (test seam) | `TIDY_SUBSTACK_API` | same seam shape as `TIDY_SLACK_API` in tidyagent-slack | Noted |
+| Constructor | `SubstackClient::with_base` | same name as `SlackClient::with_base` for the same meaning | Pass |
 
 ## Collisions found
 

@@ -88,10 +88,23 @@ impl SubstackError {
     }
 }
 
+/// Global API root for the substack.com-wide endpoints (profile/self,
+/// comment/feed). Publication endpoints ride `pub_url` instead.
+const API_ROOT: &str = "https://substack.com";
+
+/// Test seam: `TIDY_SUBSTACK_API` overrides the global API root at client
+/// construction. Lets tests exercise real HTTP with zero credentials
+/// and zero external network.
+fn api_root() -> String {
+    std::env::var("TIDY_SUBSTACK_API").unwrap_or_else(|_| API_ROOT.to_string())
+}
+
 pub struct SubstackClient {
     http: Client,
     /// Publication host, e.g. `https://your.pub` or `your.substack.com`.
     pub_url: String,
+    /// Global API root (profile/self, comment/feed).
+    api_root: String,
     /// Whether a session cookie was supplied.
     authed: bool,
 }
@@ -104,6 +117,18 @@ impl SubstackClient {
     pub fn from_env() -> Result<Self, SubstackError> {
         let pub_url = std::env::var("SUBSTACK_PUBLICATION_URL")
             .map_err(|_| SubstackError::Config("SUBSTACK_PUBLICATION_URL not set".into()))?;
+        let session = std::env::var("SUBSTACK_SESSION_TOKEN").ok();
+        Self::with_base(session.as_deref(), &pub_url, &api_root())
+    }
+
+    /// Constructor with explicit values — for tests and for a future
+    /// self-hosted gateway. `api_root` covers the substack.com-wide
+    /// endpoints; `pub_url` covers the publication endpoints.
+    pub fn with_base(
+        session: Option<&str>,
+        pub_url: &str,
+        api_root: &str,
+    ) -> Result<Self, SubstackError> {
         let pub_url = pub_url.trim_end_matches('/').to_string();
 
         let mut h = HeaderMap::new();
@@ -112,7 +137,7 @@ impl SubstackClient {
         h.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
         // Session is optional: public surfaces (archive) work without it.
         let mut authed = false;
-        if let Ok(token) = std::env::var("SUBSTACK_SESSION_TOKEN") {
+        if let Some(token) = session {
             h.insert(
                 COOKIE,
                 HeaderValue::from_str(&format!("connect.sid={token}; substack.sid={token}"))
@@ -134,6 +159,7 @@ impl SubstackClient {
         Ok(Self {
             http,
             pub_url,
+            api_root: api_root.to_string(),
             authed,
         })
     }
@@ -186,7 +212,7 @@ impl SubstackClient {
     /// yields `id` (user id) and per-publication `publicationUsers[].id`.
     pub fn check_access(&self) -> Result<Value, SubstackError> {
         self.require_auth()?;
-        self.get("https://substack.com/api/v1/user/profile/self")
+        self.get(&format!("{}/api/v1/user/profile/self", self.api_root))
     }
 
     /// Public archive — unauthenticated surface, used for confirm-after-publish.
@@ -311,7 +337,7 @@ impl SubstackClient {
         body_json["attrs"] = json!({"schemaVersion": "v1", "title": null});
         self.send(
             "POST",
-            "https://substack.com/api/v1/comment/feed",
+            &format!("{}/api/v1/comment/feed", self.api_root),
             &json!({"bodyJson": body_json, "replyMinimumRole": "everyone"}),
         )
     }
@@ -419,5 +445,139 @@ fn truncate(s: &str, n: usize) -> String {
         format!("{}…[truncated {}B]", &s[..n], s.len())
     } else {
         s.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpListener;
+    use std::sync::mpsc;
+
+    /// Minimal stub API: one thread, serves each queued response to
+    /// whichever request arrives. Asserts the path suffix rode.
+    struct Stub {
+        base: String,
+        seen: mpsc::Receiver<String>,
+    }
+
+    /// One canned response: (path-suffix, status, body).
+    type Route = (&'static str, u16, &'static str);
+
+    impl Stub {
+        fn start(routes: Vec<Route>) -> Self {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let base = format!("http://{}", listener.local_addr().unwrap());
+            let (tx, seen) = mpsc::channel();
+            std::thread::spawn(move || {
+                for (suffix, status, body) in routes {
+                    let (stream, _) = listener.accept().unwrap();
+                    let mut reader = BufReader::new(stream);
+                    let mut request = String::new();
+                    let mut content_length = 0usize;
+                    loop {
+                        let mut line = String::new();
+                        reader.read_line(&mut line).unwrap();
+                        let l = line.trim().to_string();
+                        if l.is_empty() {
+                            break;
+                        }
+                        if let Some(v) = l.to_ascii_lowercase().strip_prefix("content-length: ") {
+                            content_length = v.trim().parse().unwrap_or(0);
+                        }
+                        request.push_str(&l);
+                        request.push(' ');
+                    }
+                    let mut buf = vec![0u8; content_length];
+                    reader.read_exact(&mut buf).unwrap();
+                    request.push_str(&String::from_utf8_lossy(&buf));
+                    assert!(
+                        request.contains(suffix),
+                        "stub expected path *{suffix}, got request: {request}"
+                    );
+                    tx.send(request).unwrap();
+                    let mut stream = reader.into_inner();
+                    let status_text = if status == 200 { "OK" } else { "Error" };
+                    let resp = format!(
+                        "HTTP/1.1 {status} {status_text}\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
+                        body.len()
+                    );
+                    stream.write_all(resp.as_bytes()).unwrap();
+                }
+            });
+            Self { base, seen }
+        }
+    }
+
+    fn client(session: Option<&str>, base: &str) -> SubstackClient {
+        SubstackClient::with_base(session, base, base).unwrap()
+    }
+
+    #[test]
+    fn check_access_sends_session_cookie() {
+        let stub = Stub::start(vec![(
+            "user/profile/self",
+            200,
+            r#"{"id":42,"publicationUsers":[]}"#,
+        )]);
+        let c = client(Some("s%3Atest"), &stub.base);
+        let me = c.check_access().unwrap();
+        assert_eq!(me["id"], 42);
+        let req = stub.seen.recv().unwrap();
+        assert!(req.contains("cookie: connect.sid=s%3Atest"), "{req}");
+    }
+
+    #[test]
+    fn unauthed_authed_surface_refuses_early() {
+        let c = client(None, "http://127.0.0.1:1");
+        let err = c.check_access().unwrap_err();
+        assert_eq!(err.code(), "tidy-substack/config");
+        assert_eq!(err.group(), "fix_the_settings");
+        assert!(err.to_string().contains("read-only mode"));
+    }
+
+    #[test]
+    fn publish_status_maps_group_and_exit() {
+        let stub = Stub::start(vec![("drafts/7/publish", 403, r#"{"msg":"forbidden"}"#)]);
+        let c = client(Some("tok"), &stub.base);
+        match c.draft_publish(7, false) {
+            Err(SubstackError::Api { status, .. }) => assert_eq!(status, 403),
+            other => panic!("expected Api error, got {other:?}"),
+        }
+        let err = SubstackError::Api {
+            status: 403,
+            body: String::new(),
+        };
+        assert_eq!(err.group(), "ask_for_permission");
+        assert_eq!(err.exit_code(), ExitCode::from(77));
+    }
+
+    #[test]
+    fn list_posts_is_public() {
+        let stub = Stub::start(vec![(
+            "api/v1/archive?sort=new&limit=2",
+            200,
+            r#"[{"id":1,"title":"hello"}]"#,
+        )]);
+        let c = client(None, &stub.base);
+        let v = c.list_posts(2, None).unwrap();
+        assert_eq!(v[0]["title"], "hello");
+    }
+
+    #[test]
+    fn error_codes_are_namespaced() {
+        assert_eq!(
+            SubstackError::Config("x".into()).code(),
+            "tidy-substack/config"
+        );
+        assert_eq!(
+            SubstackError::Api {
+                status: 500,
+                body: String::new()
+            }
+            .group(),
+            "try_again_later"
+        );
     }
 }
