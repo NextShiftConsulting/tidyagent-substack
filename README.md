@@ -14,10 +14,21 @@ and the Markdown→ProseMirror converter live in `tidy-substack`.
 
 ## Install
 
-`tidy-get` (in
-[tidyagent](https://github.com/NextShiftConsulting/tidyagent))
-installs all of these recipes as ready-made binaries. Each recipe
-also has its own installer on the
+**Windows** — PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/NextShiftConsulting/tidyagent-substack/releases/download/v0.1.0/tidy-check-substack-installer.ps1 | iex"
+```
+
+**macOS / Linux**:
+
+```bash
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/NextShiftConsulting/tidyagent-substack/releases/download/v0.1.0/tidy-check-substack-installer.sh | sh
+```
+
+That installs `tidy-check-substack`. Swap the recipe name for the
+others — `tidy-write-draft`, `tidy-schedule-release`, and so on;
+every recipe has an installer on the
 [Releases](https://github.com/NextShiftConsulting/tidyagent-substack/releases)
 page.
 
