@@ -32,18 +32,25 @@ every recipe has an installer on the
 [Releases](https://github.com/NextShiftConsulting/tidyagent-substack/releases)
 page.
 
-## Credentials
+## Credentials and session scope
 
-The legacy online engine reads `SUBSTACK_SESSION_TOKEN` and
-`SUBSTACK_PUBLICATION_URL` from its launch environment. Follow the
-tidyagent-slack credential-injection pattern: only the credential service
-may resolve secret values; recipes never read secret files. Local DraftBridge
-recipes require neither variable. The presence-only probe below does not
-validate a session or authorize a remote action. See the
-[credential boundary](docs/DRAFTBRIDGE.md#credential-infrastructure).
+Declare `SUBSTACK_EMAIL`, `SUBSTACK_PASSWORD` and `SUBSTACK_PUBLICATION_URL`
+in the credential launcher. The engine consumes only injected values.
+`tidy-auth` collects the exported credential surface, `tidy-run --domain substack`
+isolates the cookbook, and `r-swarm-auth run` resolves the registered logical names.
+No recipe loads a dotenv file or accepts a manually supplied session cookie.
 
-Do not copy browser cookies into source, configuration, or conversations.
-The legacy internal API is not a supported automated write interface.
+Password login uses a fresh in-memory HTTP cookie jar and a fixed issuer origin.
+The returned membership must match the configured publication exactly.
+No redirects, credential forwarding, or challenge workarounds are attempted.
+Password-login sessions allow draft create/update/read/check; publishing,
+scheduling, notes, image upload, deletion and subscriber operations are denied
+by the draft-only policy, even though the legacy commands remain installed.
+Substack's interface is unofficial; live verification is pending.
+
+`tidy-write-draft` reports success only after reading back the same ID and
+editor payload from the draft endpoint. If readback is ambiguous, reconcile
+existing drafts manually rather than automatically retry.
 
 ## Local editorial queue
 
@@ -76,9 +83,7 @@ schedule, or unofficial write operations for the weekly editorial job.
 | `tidy-write-image` | `POST /api/v1/image` | Uploads; prints the substackcdn URL. |
 | `tidy-list-subscribers` | `POST /api/v1/subscriber-stats` | None. `{limit, offset}` pages. |
 
-Default ship path is `tidy-schedule-release` — Substack sends the post,
-there is a cancel window, and the agent never presses the email trigger.
-`--send` publishing stays available for web-only posts behind `--yes`.
+The password-session scope denies publishing and scheduling (including legacy recipe calls).
 
 ## Output conventions
 
