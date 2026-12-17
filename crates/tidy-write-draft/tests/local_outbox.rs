@@ -30,7 +30,8 @@ fn local_outbox_is_idempotent_without_credentials_or_network() {
                 "--file",
             ])
             .arg(&source)
-            .env_remove("SUBSTACK_SESSION_TOKEN")
+            .env_remove("SUBSTACK_EMAIL")
+            .env_remove("SUBSTACK_PASSWORD")
             .env("SUBSTACK_PUBLICATION_URL", "invalid-url")
             .env("TIDY_SUBSTACK_API", "invalid-url")
             .output()
