@@ -9,7 +9,7 @@ Review against `NextShiftConsulting/tidyagent`:
 |---|---|---|---|
 | Cookbook | `tidyagent-substack` | `tidyagent-<domain>` | Pass |
 | Engine crate | `tidy-substack` | `tidy-<thing>` | Pass |
-| Recipe | `tidy-check-access` | verb `check`; same name as the tidyagent-slack recipe for the same meaning | Pass, `access` open (shared with slack cookbook) |
+| Recipe | `tidy-check-substack` | verb `check`; same name as the tidyagent-slack recipe for the same meaning | Pass, `access` open (shared with slack cookbook) |
 | Recipe | `tidy-list-posts` | `list <noun>` | Pass |
 | Recipe | `tidy-list-drafts` | `list <noun>` | Pass, `draft` is domain vocab |
 | Recipe | `tidy-read-draft` | verb `read` | Pass |
@@ -32,7 +32,7 @@ Searched crates.io (`/api/v1/crates/<name>`) on 2026-12-17:
 
 - `tidy-substack`: 404 — free.
 - Recipe names mirror the tidyagent-slack set (checked there first);
-  `tidy-check-access` is intentionally the same name for the same meaning.
+  `tidy-check-substack` is intentionally the same name for the same meaning.
 
 ## Not in glossary — sent to Rudy
 
@@ -40,7 +40,7 @@ Searched crates.io (`/api/v1/crates/<name>`) on 2026-12-17:
 |---|---|---|
 | `publish` | `tidy-publish-post` | Accept. `write` covers drafts but publish is irreversible-email risk — rule 5 demands a different word. `send` was rejected (glossary has no `send` and it hides the risk in a generic verb). |
 | `schedule` | `tidy-schedule-release` | Accept. Substack-side release is a distinct action from publish (cancelable, Substack sends). `--cancel` folds unschedule in rather than adding an `unschedule` word. |
-| `access` | `tidy-check-access` | Same open word as tidyagent-slack; decide once for both. |
+| `access` | `tidy-check-substack` | Same open word as tidyagent-slack; decide once for both. |
 | `draft`, `post`, `note`, `release`, `subscriber` | recipe objects | Substack domain vocabulary; recommend accepting like `channel`/`thread` in the slack cookbook. |
 
 ## Choices made to avoid new words

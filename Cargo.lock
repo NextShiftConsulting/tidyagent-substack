@@ -967,7 +967,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "tidy-check-access"
+name = "tidy-check-draft"
 version = "0.1.0"
 dependencies = [
  "clap",
@@ -976,7 +976,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "tidy-check-draft"
+name = "tidy-check-substack"
 version = "0.1.0"
 dependencies = [
  "clap",
