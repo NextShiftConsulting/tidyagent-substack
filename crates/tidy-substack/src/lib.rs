@@ -27,6 +27,7 @@ use reqwest::header::{
 };
 use serde_json::{Value, json};
 
+pub mod draftbridge;
 pub mod prose;
 
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) \
