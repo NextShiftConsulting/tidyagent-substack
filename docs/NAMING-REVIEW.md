@@ -52,3 +52,7 @@ Searched crates.io (`/api/v1/crates/<name>`) on 2026-12-17:
   `unschedule` recipe — one word covers both directions.
 - `tidy-check-draft` rather than a `prepublish`/`preflight` name — the
   glossary `check` already means "will it work".
+
+## DraftBridge local mode (proposed)
+
+Reuses the reviewed `write draft`, `list drafts`, `read draft`, and `check substack` recipes without adding new recipe verbs. `--outbox`, `--issue-id`, `--author`, `--revision`, and `--credentials-only` are mode/argument labels. `credential-presence-only` is intentionally a distinct contract from `prove-credential-name-identity`: presence does not prove access. The existing glossary group `check_what_happened` identifies an unverified local operation; no automatic retry follows an integrity failure. Maintainer naming review is pending.
