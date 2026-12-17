@@ -32,6 +32,24 @@ pub mod prose;
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) \
     AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
+/// Domain tag — disambiguates same-named recipes across cookbooks.
+/// Emitted by `tidy-check-access` so the caller knows which
+/// implementation answered.
+pub const DOMAIN: &str = "substack";
+
+/// Every environment variable this cookbook reads — the runtime form of
+/// the greppable credential surface (see tidyagent/docs/ADDING-A-RECIPE.md).
+pub const ENV_VARS: &[&str] = &[
+    "SUBSTACK_SESSION_TOKEN",
+    "SUBSTACK_PUBLICATION_URL",
+    "TIDY_SUBSTACK_API",
+];
+
+/// The shared probe contract. Every cookbook's `tidy-check-access`
+/// emits this exact string, which makes the rule "same name ⇒ same
+/// contract" machine-checkable across cookbooks.
+pub const PROBE_CONTRACT: &str = "prove-credential-name-identity";
+
 /// Error codes use the `<program>/<problem>` namespace. The user-facing
 /// next action follows the error groups in the TidyAgents glossary §6.
 #[derive(Debug, thiserror::Error)]
