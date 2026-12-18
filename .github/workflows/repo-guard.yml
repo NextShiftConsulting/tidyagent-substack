@@ -1,0 +1,30 @@
+name: repo-guard
+
+# The real gate. Make "guard" a required status check on main (branch
+# protection) so nothing merges or lands that breaks the repository rules.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    env:
+      # repo-guard needs no pinned toolchain; don't install the repo's.
+      RUSTUP_TOOLCHAIN: stable
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: repo-guard ci
+        run: >-
+          cargo run --quiet --release --locked
+          --manifest-path tools/repo-guard/Cargo.toml --
+          ci
+          "${{ github.event.pull_request.base.sha || github.event.before }}"
+          "${{ github.event.pull_request.head.sha || github.sha }}"
