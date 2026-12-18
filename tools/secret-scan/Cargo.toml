@@ -1,0 +1,16 @@
+[package]
+name = "secret-scan"
+version = "0.1.0"
+edition = "2021"
+description = "Secrets scanning via gitleaks: files/commits/push/history modes (Rust port of .github/secret-scan.sh)"
+publish = false
+
+# Standalone: never a member of the host repo's workspace.
+[workspace]
+
+[[bin]]
+name = "secret-scan"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 3

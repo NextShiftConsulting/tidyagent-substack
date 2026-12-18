@@ -1,8 +1,3 @@
 # repo-guard config — see tools/repo-guard/src/main.rs
-# Author identity set for this repo.
-author RudyMartin@users.noreply.github.com
-author realrudymartin@gmail.com
-# Grandfathered tooling (pre-rule shell scripts — credential-scan family).
-# Declared exceptions; port to Rust or drop when touched next.
-allow .github/secret-scan.sh
-allow .github/secret-scan-test.sh
+# PUBLIC repo: no `author` lines — the check runs on PR head commits and
+# would block every external contributor. See tidyagent/docs/REPO-VISIBILITY.md.

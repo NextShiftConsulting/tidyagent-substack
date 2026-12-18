@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! repo-guard — enforce repository rules mechanically, not by reminder.
 //!
 //! Rules (all repos that vendor this tool):
@@ -38,19 +39,40 @@ const FORBIDDEN_EXT: &[&str] = &[
 ];
 
 const SECRET_FILES: &[&str] = &[
-    ".env", ".env.local", ".env.production", "credentials.json", "secrets.json",
-    "secrets.yaml", "secrets.yml", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
-    ".htpasswd", ".netrc", ".npmrc", ".pypirc",
+    ".env",
+    ".env.local",
+    ".env.production",
+    "credentials.json",
+    "secrets.json",
+    "secrets.yaml",
+    "secrets.yml",
+    "id_rsa",
+    "id_dsa",
+    "id_ecdsa",
+    "id_ed25519",
+    ".htpasswd",
+    ".netrc",
+    ".npmrc",
+    ".pypirc",
 ];
 
 const SECRET_PATTERNS: &[(&str, &str)] = &[
     ("AWS access key id", r"AKIA[0-9A-Z]{16}"),
-    ("AWS secret", r#"aws_secret_access_key\s*=\s*["']?[A-Za-z0-9/+=]{40}"#),
+    (
+        "AWS secret",
+        r#"aws_secret_access_key\s*=\s*["']?[A-Za-z0-9/+=]{40}"#,
+    ),
     ("OpenAI key", r"sk-[a-zA-Z0-9]{48}"),
     ("OpenAI project key", r"sk-proj-[a-zA-Z0-9_-]{40,}"),
     ("GitHub token", r"gh[pousr]_[a-zA-Z0-9]{36}"),
-    ("GitHub fine-grained PAT", r"github_pat_[a-zA-Z0-9]{22}_[a-zA-Z0-9]{59}"),
-    ("Slack token", r"xox[baprs]-[0-9]{10,13}-[0-9]{10,13}-[a-zA-Z0-9]{24}"),
+    (
+        "GitHub fine-grained PAT",
+        r"github_pat_[a-zA-Z0-9]{22}_[a-zA-Z0-9]{59}",
+    ),
+    (
+        "Slack token",
+        r"xox[baprs]-[0-9]{10,13}-[0-9]{10,13}-[a-zA-Z0-9]{24}",
+    ),
     ("Google API key", r"AIza[0-9A-Za-z_-]{35}"),
     ("Google OAuth token", r"ya29\.[0-9A-Za-z_-]{20,}"),
     ("Stripe key", r"sk_(live|test)_[0-9a-zA-Z]{24}"),
@@ -59,11 +81,23 @@ const SECRET_PATTERNS: &[(&str, &str)] = &[
     ("ElevenLabs key", r"sk_[a-f0-9]{48,64}"),
     ("OpenRouter key", r"sk-or-v1-[a-f0-9]{64}"),
     ("Anthropic key", r"sk-ant-[a-zA-Z0-9_-]{32,}"),
-    ("private key", r"-----BEGIN (RSA |DSA |EC |OPENSSH |PGP )?PRIVATE KEY( BLOCK)?-----"),
-    ("password literal", r#"(?i)passw(or)?d\s*=\s*["'][^"']{8,}["']"#),
+    (
+        "private key",
+        r"-----BEGIN (RSA |DSA |EC |OPENSSH |PGP )?PRIVATE KEY( BLOCK)?-----",
+    ),
+    (
+        "password literal",
+        r#"(?i)passw(or)?d\s*=\s*["'][^"']{8,}["']"#,
+    ),
     ("secret literal", r#"(?i)secret\s*=\s*["'][^"']{8,}["']"#),
-    ("api key literal", r#"(?i)api_?key\s*=\s*["'][^"']{16,}["']"#),
-    ("token literal", r#"(?i)(auth|access)_token\s*=\s*["'][^"']{16,}["']"#),
+    (
+        "api key literal",
+        r#"(?i)api_?key\s*=\s*["'][^"']{16,}["']"#,
+    ),
+    (
+        "token literal",
+        r#"(?i)(auth|access)_token\s*=\s*["'][^"']{16,}["']"#,
+    ),
 ];
 
 const ATTRIBUTION_PATTERNS: &[&str] = &[
@@ -166,7 +200,9 @@ fn git(args: &[&str]) -> Result<String, String> {
 }
 
 fn repo_root() -> Result<PathBuf, String> {
-    Ok(PathBuf::from(git(&["rev-parse", "--show-toplevel"])?.trim()))
+    Ok(PathBuf::from(
+        git(&["rev-parse", "--show-toplevel"])?.trim(),
+    ))
 }
 
 /// Paths of added lines from a unified=0 diff: (path, line).
@@ -198,7 +234,10 @@ impl Findings {
         if self.0.is_empty() {
             return ExitCode::SUCCESS;
         }
-        eprintln!("repo-guard: {context} BLOCKED — {} violation(s):", self.0.len());
+        eprintln!(
+            "repo-guard: {context} BLOCKED — {} violation(s):",
+            self.0.len()
+        );
         for f in &self.0 {
             eprintln!("  - {f}");
         }
@@ -222,7 +261,9 @@ fn check_new_path(path: &str, first_line: Option<&str>, cfg: &Config, f: &mut Fi
     }
     if let Some(e) = ext_of(path) {
         if FORBIDDEN_EXT.contains(&e.to_ascii_lowercase().as_str()) {
-            f.add(format!("{at}{path}: .{e} files are not allowed (Rust only)"));
+            f.add(format!(
+                "{at}{path}: .{e} files are not allowed (Rust only)"
+            ));
         }
     }
     if let Some(l) = first_line {
@@ -251,7 +292,10 @@ fn check_line(path: &str, line: &str, rules: &Rules, cfg: &Config, f: &mut Findi
     }
     for re in &rules.attribution {
         if re.is_match(line) {
-            f.add(format!("{at}{path}: AI attribution in added line: {}", line.trim()));
+            f.add(format!(
+                "{at}{path}: AI attribution in added line: {}",
+                line.trim()
+            ));
         }
     }
 }
@@ -264,7 +308,11 @@ fn check_message(msg: &str, rules: &Rules, cfg: &Config, f: &mut Findings, at: &
         }
     }
     if cfg.conventional {
-        let subject = body.iter().map(|l| l.trim()).find(|l| !l.is_empty()).unwrap_or("");
+        let subject = body
+            .iter()
+            .map(|l| l.trim())
+            .find(|l| !l.is_empty())
+            .unwrap_or("");
         let exempt = subject.starts_with("Merge ") || subject.starts_with("Revert \"");
         if !exempt && !rules.conventional.is_match(subject) {
             f.add(format!(
@@ -295,7 +343,13 @@ fn pre_commit(rules: &Rules, cfg: &Config) -> Result<ExitCode, String> {
             }
         }
     }
-    let diff = git(&["diff", "--cached", "--unified=0", "--no-color", "--no-ext-diff"])?;
+    let diff = git(&[
+        "diff",
+        "--cached",
+        "--unified=0",
+        "--no-color",
+        "--no-ext-diff",
+    ])?;
     for (p, l) in added_lines(&diff) {
         check_line(&p, &l, rules, cfg, &mut f, "");
     }
@@ -310,7 +364,9 @@ fn commit_msg(path: &str, rules: &Rules, cfg: &Config) -> Result<ExitCode, Strin
 }
 
 fn ci(base: &str, head: &str, rules: &Rules, cfg: &Config) -> Result<ExitCode, String> {
-    let head = git(&["rev-parse", "--verify", &format!("{head}^{{commit}}")])?.trim().to_string();
+    let head = git(&["rev-parse", "--verify", &format!("{head}^{{commit}}")])?
+        .trim()
+        .to_string();
     let base_ok = !base.is_empty()
         && !base.chars().all(|c| c == '0')
         && git(&["rev-parse", "--verify", &format!("{base}^{{commit}}")]).is_ok();
@@ -333,14 +389,25 @@ fn ci(base: &str, head: &str, rules: &Rules, cfg: &Config) -> Result<ExitCode, S
         if !cfg.authors.is_empty() {
             let got = git(&["log", "-1", "--format=%ae", c])?.trim().to_string();
             if !cfg.authors.iter().any(|w| w == &got) {
-                f.add(format!("{at}author {got} is not in {}", cfg.authors.join(", ")));
+                f.add(format!(
+                    "{at}author {got} is not in {}",
+                    cfg.authors.join(", ")
+                ));
             }
         }
         let parents = git(&["rev-list", "--parents", "-n", "1", c])?;
         if parents.split_whitespace().count() > 2 {
             continue; // merge commit: its content is checked in its own parents
         }
-        let status = git(&["diff-tree", "--root", "--no-commit-id", "--name-status", "-r", "-M", c])?;
+        let status = git(&[
+            "diff-tree",
+            "--root",
+            "--no-commit-id",
+            "--name-status",
+            "-r",
+            "-M",
+            c,
+        ])?;
         for line in status.lines() {
             let cols: Vec<&str> = line.split('\t').collect();
             let (kind, path) = match cols.as_slice() {
@@ -355,7 +422,14 @@ fn ci(base: &str, head: &str, rules: &Rules, cfg: &Config) -> Result<ExitCode, S
                 check_new_path(path, first.as_deref(), cfg, &mut f, &at);
             }
         }
-        let diff = git(&["show", "--format=", "--unified=0", "--no-color", "--no-ext-diff", c])?;
+        let diff = git(&[
+            "show",
+            "--format=",
+            "--unified=0",
+            "--no-color",
+            "--no-ext-diff",
+            c,
+        ])?;
         for (p, l) in added_lines(&diff) {
             check_line(&p, &l, rules, cfg, &mut f, &at);
         }
@@ -376,7 +450,11 @@ fn ci(base: &str, head: &str, rules: &Rules, cfg: &Config) -> Result<ExitCode, S
         }
     }
 
-    println!("repo-guard: checked {} commit(s) and the tree at {}", commits.len(), &head[..10]);
+    println!(
+        "repo-guard: checked {} commit(s) and the tree at {}",
+        commits.len(),
+        &head[..10]
+    );
     Ok(f.report("CI"))
 }
 
@@ -474,7 +552,9 @@ mod tests {
         let r = Rules::new();
         let hit = |s: &str| r.attribution.iter().any(|re| re.is_match(s));
         assert!(hit("Co-Authored-By: Claude Opus <noreply@anthropic.com>"));
-        assert!(hit("🤖 Generated with [Claude Code](https://claude.com/claude-code)"));
+        assert!(hit(
+            "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
+        ));
         assert!(hit("Claude-Session: https://claude.ai/code/session_x"));
         assert!(hit("co-authored-by: Devin AI <devin@cognition.ai>"));
         assert!(!hit("feat(kappa): Claude-free wording about compatibility"));
@@ -500,7 +580,11 @@ mod tests {
 
     #[test]
     fn allowlist() {
-        let c = Config { allow: vec!["tools/repo-guard/".into(), "a/b.sh".into()], authors: Vec::new(), conventional: true };
+        let c = Config {
+            allow: vec!["tools/repo-guard/".into(), "a/b.sh".into()],
+            authors: Vec::new(),
+            conventional: true,
+        };
         assert!(c.allowed("tools/repo-guard/src/main.rs"));
         assert!(c.allowed("a/b.sh"));
         assert!(!c.allowed("a/b.shx"));
