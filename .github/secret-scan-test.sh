@@ -72,6 +72,26 @@ for FILE in a.txt a.svg a.gltf a.bin a.pdf vendor/github.com/a.go node_modules/a
 done
 
 fresh
+mkdir -p .github build foo.git
+echo "$KEY" > .git/planted
+echo "$KEY" > Cargo.lock
+expect clean 'a key in .git or a lock file' files .
+echo "$KEY" > .github/a.txt
+expect found 'a key in .github' files .
+rm .github/a.txt
+echo "$KEY" > foo.git/a.txt
+expect found 'a key in a folder named foo.git' files .
+rm foo.git/a.txt
+echo "$KEY" > Cargo.lock.bak
+expect found 'a key in Cargo.lock.bak' files .
+
+fresh
+echo plain > a.txt
+git add a.txt
+git commit -qm "the key is $KEY"
+expect found 'a key in a commit message' commits "$BASE..HEAD"
+
+fresh
 echo "$KEY # gitleaks:allow" > a.txt
 expect found 'an allow comment: files' files .
 save key
@@ -142,17 +162,35 @@ expect unfinished 'a folder that does not exist' files "$WORK/missing"
 expect unfinished 'a commit range that does not exist' commits 'missing..HEAD'
 echo 'no list here' > "$WORK/rules"
 GITLEAKS_RULES=$WORK/rules expect unfinished 'rules without a skip list' files .
-{ cat "$GITLEAKS_RULES"; printf '\n[[allowlists]]\npaths = [".*"]\n'; } > "$WORK/rules"
+{ cat "$GITLEAKS_RULES"; printf '\n[[allowlists]]  # extra\npaths = [".*"]\n'; } > "$WORK/rules"
 GITLEAKS_RULES=$WORK/rules expect unfinished 'rules with a second skip list' files .
+{ cat "$GITLEAKS_RULES"; printf '\n[allowlist] # again\npaths = [".*"]\n'; } > "$WORK/rules"
+GITLEAKS_RULES=$WORK/rules expect unfinished 'rules with a second global list' files .
 
-# The workflow must verify both downloads, in one step, before it uses them.
-CHECK=$(grep -nE '^ +printf .*"\$GITLEAKS_SHA256" gitleaks\.tgz "\$GITLEAKS_RULES_SHA256" rules\.toml \| sha256sum --check --strict$' "$WORKFLOW" | cut -d: -f1)
-USES=$(grep -nE 'tar -x' "$WORKFLOW" | cut -d: -f1 | head -1)
+# The download step must be exactly this, so that both files are verified
+# before use. Change it here too when it changes on purpose.
+EXPECTED=$(cat << 'STEP'
+      - name: download gitleaks and its rules, and verify both
+        run: |
+          get() { curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 -o "$RUNNER_TEMP/$1" "$2"; }
+          get gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          get rules.toml "https://raw.githubusercontent.com/gitleaks/gitleaks/v${GITLEAKS_VERSION}/config/gitleaks.toml"
+          cd "$RUNNER_TEMP"
+          printf '%s  %s\n' "$GITLEAKS_SHA256" gitleaks.tgz "$GITLEAKS_RULES_SHA256" rules.toml | sha256sum --check --strict
+          tar -xzf gitleaks.tgz gitleaks
+          echo "GITLEAKS=$RUNNER_TEMP/gitleaks" >> "$GITHUB_ENV"
+          echo "GITLEAKS_RULES=$RUNNER_TEMP/rules.toml" >> "$GITHUB_ENV"
+
+STEP
+)
+ACTUAL=$(awk '/download gitleaks and its rules/ { on = 1 } on && /^      - name: / && !/download gitleaks/ { exit } on' "$WORKFLOW")
 PINS=$(grep -cE '^ +GITLEAKS(_RULES)?_SHA256: "[0-9a-f]{64}"$' "$WORKFLOW")
-if [ -n "$CHECK" ] && [ -n "$USES" ] && [ "$CHECK" -lt "$USES" ] && [ "$PINS" -eq 2 ]; then
-    report 'the workflow verifies its downloads' ok
+if [ "$ACTUAL" != "$EXPECTED" ] || [ "$PINS" -ne 2 ]; then
+    report 'the workflow verifies its downloads' 'the download step or a pinned hash changed'
+elif grep -qE 'continue-on-error|set \+e|shell:' "$WORKFLOW"; then
+    report 'the workflow verifies its downloads' 'a step may ignore a failure'
 else
-    report 'the workflow verifies its downloads' 'a check or a pinned hash is missing'
+    report 'the workflow verifies its downloads' ok
 fi
 
 exit $FAILED

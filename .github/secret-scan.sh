@@ -25,11 +25,11 @@ fail() {
 
 # The default rules skip many files without a message, for example .svg, .pdf,
 # .gltf, vendor/ and node_modules/. Skip only lock files, which hold hashes,
-# and .git, whose content the commit scan covers. Stop if the rules have a
+# and .git, which is Git's own data, not a file of the project. Stop if the rules have a
 # second list, so that a later version cannot bring the old one back.
 LOCK_FILES="    '''(?:^|/)(?:\\.git/|(?:Cargo\\.lock|go\\.sum|yarn\\.lock|package-lock\\.json|pnpm-lock\\.yaml)$)''',"
 LOCK_FILES=$LOCK_FILES awk '
-    /^\[/ { table = $0; if (table == "[[allowlists]]" || (table == "[allowlist]" && seen++)) extra = 1 }
+    /^\[/ { table = $1; if (table == "[[allowlists]]" || (table == "[allowlist]" && seen++)) extra = 1 }
     table == "[allowlist]" && !done && /^paths = \[$/ { print; print ENVIRON["LOCK_FILES"]; skip = 1; next }
     skip && /^\]$/ { skip = 0; done = 1 }
     !skip { print }
@@ -55,8 +55,16 @@ run() {
 # -m compares a merge with each parent, because gitleaks cannot read a
 # combined comparison. --text also searches files that are marked binary.
 commits() {
+    local messages found=0
     [ "$(git rev-parse --is-shallow-repository)" = false ] || fail 'some commits are not here'
-    run git . --log-opts="-m --text $1"
+    # $1 can be several options, so it is not quoted.
+    # shellcheck disable=SC2086
+    messages=$(git log --format='%H%n%B' $1) || fail 'cannot read the commit messages'
+    run git . --log-opts="-m --text $1" || found=$?
+    [ "$found" -eq 0 ] || [ "$found" -eq 9 ] || return "$found"
+    # A commit message can hold a secret too.
+    run stdin <<< "$messages" || { [ $? -eq 9 ] && found=9 || return 1; }
+    return "$found"
 }
 
 case "${1:-} $#" in
