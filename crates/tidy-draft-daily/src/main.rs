@@ -105,13 +105,15 @@ fn run() -> Result<serde_json::Value, String> {
     let mut terminal = "passed_first";
     let mut decision = gate_article(&article, &args);
     let score_before = score_article(&article, args.fit.as_deref());
-    let morph = morph_for_decision(&decision).map(|m| (m, "gate_outcome")).or_else(|| {
-        if decision.is_null() {
-            repair_findings(score_before.clone()).map(|_| ("untyped", "weak_reading"))
-        } else {
-            None
-        }
-    });
+    let morph = morph_for_decision(&decision)
+        .map(|m| (m, "gate_outcome"))
+        .or_else(|| {
+            if decision.is_null() {
+                repair_findings(score_before.clone()).map(|_| ("untyped", "weak_reading"))
+            } else {
+                None
+            }
+        });
     if let Some((morph_type, trigger)) = morph {
         let findings = score_before
             .as_ref()
@@ -129,39 +131,39 @@ fn run() -> Result<serde_json::Value, String> {
                 "decision_before": decision_outcome(&decision),
             });
         } else {
-        match repair_once(&key, &args.model, &draft.markdown, &findings, morph_type) {
-            Ok(revised) => {
-                let tmp = dir.join("article.repaired.mdx");
-                std::fs::write(&tmp, &revised).map_err(|e| format!("repaired write: {e}"))?;
-                let score_after = score_article(&tmp, args.fit.as_deref());
-                let decision_after = gate_article(&tmp, &args);
-                let before_out = decision_outcome(&decision);
-                let after_out = decision_outcome(&decision_after);
-                let better = improved(&decision, &decision_after, &score_before, &score_after);
-                if better {
-                    std::fs::rename(&tmp, &article).map_err(|e| format!("rename: {e}"))?;
-                    terminal = "repaired";
-                    decision = decision_after;
-                } else {
-                    std::fs::remove_file(&tmp).ok();
+            match repair_once(&key, &args.model, &draft.markdown, &findings, morph_type) {
+                Ok(revised) => {
+                    let tmp = dir.join("article.repaired.mdx");
+                    std::fs::write(&tmp, &revised).map_err(|e| format!("repaired write: {e}"))?;
+                    let score_after = score_article(&tmp, args.fit.as_deref());
+                    let decision_after = gate_article(&tmp, &args);
+                    let before_out = decision_outcome(&decision);
+                    let after_out = decision_outcome(&decision_after);
+                    let better = improved(&decision, &decision_after, &score_before, &score_after);
+                    if better {
+                        std::fs::rename(&tmp, &article).map_err(|e| format!("rename: {e}"))?;
+                        terminal = "repaired";
+                        decision = decision_after;
+                    } else {
+                        std::fs::remove_file(&tmp).ok();
+                        terminal = "bound_exhausted";
+                    }
+                    cycle = serde_json::json!({
+                        "attempts": 2,
+                        "trigger": trigger,
+                        "morph_type": morph_type,
+                        "decision_before": before_out,
+                        "decision_after": after_out,
+                        "before": score_before,
+                        "after": score_after,
+                        "kept": if better { "revised" } else { "original" },
+                    });
+                }
+                Err(e) => {
+                    eprintln!("tidy-draft-daily: repair skipped ({e})");
                     terminal = "bound_exhausted";
                 }
-                cycle = serde_json::json!({
-                    "attempts": 2,
-                    "trigger": trigger,
-                    "morph_type": morph_type,
-                    "decision_before": before_out,
-                    "decision_after": after_out,
-                    "before": score_before,
-                    "after": score_after,
-                    "kept": if better { "revised" } else { "original" },
-                });
             }
-            Err(e) => {
-                eprintln!("tidy-draft-daily: repair skipped ({e})");
-                terminal = "bound_exhausted";
-            }
-        }
         }
     }
 
@@ -373,29 +375,39 @@ fn repair_once(
 ) -> Result<String, String> {
     let directive = match morph_type {
         // reject (noise saturation): delete flagged tell spans outright
-        "pruning" => "Delete each flagged sentence outright — the flagged \
+        "pruning" => {
+            "Delete each flagged sentence outright — the flagged \
                       patterns are tells, not content. Do not rewrite them; \
-                      remove them and stitch the remaining text cleanly.",
+                      remove them and stitch the remaining text cleanly."
+        }
         // block (incoherence): insert verifier / re-cadence flagged sentences
-        "verification" => "Rewrite each flagged sentence so it carries a \
+        "verification" => {
+            "Rewrite each flagged sentence so it carries a \
                            checkable claim — name who did what, when, with \
                            what number — and smooth the cadence around it. \
-                           Vary sentence length where the rhythm is uniform.",
+                           Vary sentence length where the rhythm is uniform."
+        }
         // re_encode (compat failure): single-variant register rewrite;
         // the full fan-out→blend ensemble stays pending
-        "ensemble" => "Rewrite each flagged passage in the publication's \
+        "ensemble" => {
+            "Rewrite each flagged passage in the publication's \
                        register — same claims, different phrasing. Break up \
                        the structures the findings flag; keep the argument \
-                       and ordering intact.",
+                       and ordering intact."
+        }
         // repair (ungrounded signal): inject grounding material
-        "event_expansion" => "Where the findings flag thin signal, inject \
+        "event_expansion" => {
+            "Where the findings flag thin signal, inject \
                               grounding: named entities, concrete incidents, \
                               verifiable specifics. Expand the claim, do not \
-                              hedge it.",
-        _ => "Rewrite ONLY the flagged sentences to remove each finding; \
+                              hedge it."
+        }
+        _ => {
+            "Rewrite ONLY the flagged sentences to remove each finding; \
               keep the rest of the draft unchanged. Add concrete specifics \
               (names, numbers, observed detail) only where a signal finding \
-              asks for them.",
+              asks for them."
+        }
     };
     let findings_json = serde_json::to_string_pretty(findings).unwrap();
     let body = serde_json::json!({
