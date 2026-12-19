@@ -25,6 +25,10 @@ Review against `NextShiftConsulting/tidyagent`:
 | Env vars | `SUBSTACK_SESSION_TOKEN`, `SUBSTACK_PUBLICATION_URL` | standard names, not a glossary surface | Noted |
 | Env var (test seam) | `TIDY_SUBSTACK_API` | same seam shape as `TIDY_SLACK_API` in tidyagent-slack | Noted |
 | Constructor | `SubstackClient::with_base` | same name as `SlackClient::with_base` for the same meaning | Pass |
+| meta.json cycle field | `trigger` (`gate_outcome` \| `weak_reading`) | names which selector fired the morph — gate-typed or legacy fallback | Pass |
+| meta.json cycle field | `morph_type` (`pruning` \| `verification` \| `ensemble` \| `event_expansion` \| `untyped`) | filed claim-7 vocabulary, FIG. 35 table — same words as the spec | Pass |
+| meta.json cycle field | `decision_before` / `decision_after` | `outcome` or `outcome:decision_type` compact form | Pass |
+| terminal_reason value | `no_morph_target` | choke selected a morph the lint findings can't target — recorded, not repaired | Pass |
 
 ## Collisions found
 

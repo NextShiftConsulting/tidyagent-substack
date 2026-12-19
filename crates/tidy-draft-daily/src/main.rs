@@ -95,39 +95,80 @@ fn run() -> Result<serde_json::Value, String> {
     // The bounded repair cycle (DGM port): measure → decide → repair
     // XOR accept — at most ONE repair call, remeasured, best-of-two
     // kept. CycleGuard bound = 1; TerminalReason is typed.
+    //
+    // The morph is typed by the gate outcome (claim-7 map): when a
+    // policy+fit are declared the decision's `decision_type` selects
+    // pruning / verification / ensemble / event_expansion; a passing
+    // or evidence-choked decision triggers none. With no gate the
+    // legacy weak-reading trigger applies an untyped findings repair.
     let mut cycle = serde_json::json!({"attempts": 1});
     let mut terminal = "passed_first";
-    if let Some(repair_findings) = repair_findings(score_article(&article, args.fit.as_deref())) {
-        match repair_once(&key, &args.model, &draft.markdown, &repair_findings) {
-            Ok(revised) => {
-                let tmp = dir.join("article.repaired.mdx");
-                std::fs::write(&tmp, &revised).map_err(|e| format!("repaired write: {e}"))?;
-                let before = score_article(&article, args.fit.as_deref());
-                let after = score_article(&tmp, args.fit.as_deref());
-                let better = kappa_or_total(&after) > kappa_or_total(&before);
-                if better {
-                    std::fs::rename(&tmp, &article).map_err(|e| format!("rename: {e}"))?;
-                    terminal = "repaired";
-                } else {
-                    std::fs::remove_file(&tmp).ok();
+    let mut decision = gate_article(&article, &args);
+    let score_before = score_article(&article, args.fit.as_deref());
+    let morph = morph_for_decision(&decision)
+        .map(|m| (m, "gate_outcome"))
+        .or_else(|| {
+            if decision.is_null() {
+                repair_findings(score_before.clone()).map(|_| ("untyped", "weak_reading"))
+            } else {
+                None
+            }
+        });
+    if let Some((morph_type, trigger)) = morph {
+        let findings = score_before
+            .as_ref()
+            .and_then(|s| s["findings"].as_array().cloned())
+            .unwrap_or_default();
+        if findings.is_empty() {
+            // A choke can select a morph the lint findings can't target —
+            // an untargeted rewrite would violate byte-stability. Record
+            // and stop short of the model call.
+            terminal = "no_morph_target";
+            cycle = serde_json::json!({
+                "attempts": 1,
+                "trigger": trigger,
+                "morph_type": morph_type,
+                "decision_before": decision_outcome(&decision),
+            });
+        } else {
+            match repair_once(&key, &args.model, &draft.markdown, &findings, morph_type) {
+                Ok(revised) => {
+                    let tmp = dir.join("article.repaired.mdx");
+                    std::fs::write(&tmp, &revised).map_err(|e| format!("repaired write: {e}"))?;
+                    let score_after = score_article(&tmp, args.fit.as_deref());
+                    let decision_after = gate_article(&tmp, &args);
+                    let before_out = decision_outcome(&decision);
+                    let after_out = decision_outcome(&decision_after);
+                    let better = improved(&decision, &decision_after, &score_before, &score_after);
+                    if better {
+                        std::fs::rename(&tmp, &article).map_err(|e| format!("rename: {e}"))?;
+                        terminal = "repaired";
+                        decision = decision_after;
+                    } else {
+                        std::fs::remove_file(&tmp).ok();
+                        terminal = "bound_exhausted";
+                    }
+                    cycle = serde_json::json!({
+                        "attempts": 2,
+                        "trigger": trigger,
+                        "morph_type": morph_type,
+                        "decision_before": before_out,
+                        "decision_after": after_out,
+                        "before": score_before,
+                        "after": score_after,
+                        "kept": if better { "revised" } else { "original" },
+                    });
+                }
+                Err(e) => {
+                    eprintln!("tidy-draft-daily: repair skipped ({e})");
                     terminal = "bound_exhausted";
                 }
-                cycle = serde_json::json!({
-                    "attempts": 2,
-                    "before": before,
-                    "after": after,
-                    "kept": if better { "revised" } else { "original" },
-                });
-            }
-            Err(e) => {
-                eprintln!("tidy-draft-daily: repair skipped ({e})");
-                terminal = "bound_exhausted";
             }
         }
     }
 
     let final_score = score_article(&article, args.fit.as_deref());
-    let gate = gate_article(&article, &args);
+    let gate = decision;
     std::fs::write(
         dir.join("meta.json"),
         serde_json::to_string_pretty(&serde_json::json!({
@@ -228,6 +269,61 @@ fn repair_findings(score: Option<serde_json::Value>) -> Option<Vec<serde_json::V
     if weak { Some(findings) } else { None }
 }
 
+/// The claim-7 map: a claim-gate choke's `decision_type` selects the
+/// morph. reject → pruning, block → verification, re_encode →
+/// ensemble, repair → event_expansion. Pass/caution outcomes and
+/// evidence-path chokes (no decision_type) select none.
+fn morph_for_decision(decision: &serde_json::Value) -> Option<&'static str> {
+    match decision["decision_type"].as_str()? {
+        "reject" => Some("pruning"),
+        "block" => Some("verification"),
+        "re_encode" => Some("ensemble"),
+        "repair" => Some("event_expansion"),
+        _ => None,
+    }
+}
+
+/// Compact outcome string for the cycle record — "outcome" or
+/// "outcome:decision_type" on a choke, "none" when no gate ran.
+fn decision_outcome(decision: &serde_json::Value) -> serde_json::Value {
+    match decision["outcome"].as_str() {
+        Some(o) => match decision["decision_type"].as_str() {
+            Some(t) => serde_json::json!(format!("{o}:{t}")),
+            None => serde_json::json!(o),
+        },
+        None => serde_json::json!("none"),
+    }
+}
+
+/// Keep/revert comparator — the spec's "may not degrade a passing
+/// scalar". Gate outcomes rank first (pass > caution > observe/warn >
+/// choke > insufficient_evidence); a tie breaks on the κ/lint scalar.
+/// When no gate ran on either side the scalar decides alone.
+fn improved(
+    before: &serde_json::Value,
+    after: &serde_json::Value,
+    score_before: &Option<serde_json::Value>,
+    score_after: &Option<serde_json::Value>,
+) -> bool {
+    fn rank(d: &serde_json::Value) -> Option<i32> {
+        match d["outcome"].as_str()? {
+            "pass" => Some(5),
+            "caution" => Some(4),
+            "observe" | "warn" => Some(3),
+            "choke" => Some(2),
+            "insufficient_evidence" => Some(1),
+            _ => None,
+        }
+    }
+    let scalar = kappa_or_total(score_after) > kappa_or_total(score_before);
+    match (rank(before), rank(after)) {
+        (Some(b), Some(a)) => a > b || (a == b && scalar),
+        (None, Some(_)) => true,
+        (Some(_), None) => false,
+        (None, None) => scalar,
+    }
+}
+
 /// Comparative scalar for best-of-two: κ_coupling when fitted,
 /// lint total/50 otherwise. Missing scores lose.
 fn kappa_or_total(score: &Option<serde_json::Value>) -> f64 {
@@ -265,25 +361,63 @@ fn gate_article(path: &Path, args: &Args) -> serde_json::Value {
     }
 }
 
-/// The single bounded repair call: hand the writer its own draft plus
-/// the quoted findings, ask for a surgical revision — replace only the
+/// The single bounded morph call: hand the writer its own draft plus
+/// the quoted findings and a morph-typed directive — replace only the
 /// flagged lines, keep everything else byte-stable where possible.
+/// The directive is chosen by the gate's decision_type (claim 7);
+/// `untyped` is the legacy findings-driven repair.
 fn repair_once(
     key: &str,
     model: &str,
     markdown: &str,
     findings: &[serde_json::Value],
+    morph_type: &str,
 ) -> Result<String, String> {
+    let directive = match morph_type {
+        // reject (noise saturation): delete flagged tell spans outright
+        "pruning" => {
+            "Delete each flagged sentence outright — the flagged \
+                      patterns are tells, not content. Do not rewrite them; \
+                      remove them and stitch the remaining text cleanly."
+        }
+        // block (incoherence): insert verifier / re-cadence flagged sentences
+        "verification" => {
+            "Rewrite each flagged sentence so it carries a \
+                           checkable claim — name who did what, when, with \
+                           what number — and smooth the cadence around it. \
+                           Vary sentence length where the rhythm is uniform."
+        }
+        // re_encode (compat failure): single-variant register rewrite;
+        // the full fan-out→blend ensemble stays pending
+        "ensemble" => {
+            "Rewrite each flagged passage in the publication's \
+                       register — same claims, different phrasing. Break up \
+                       the structures the findings flag; keep the argument \
+                       and ordering intact."
+        }
+        // repair (ungrounded signal): inject grounding material
+        "event_expansion" => {
+            "Where the findings flag thin signal, inject \
+                              grounding: named entities, concrete incidents, \
+                              verifiable specifics. Expand the claim, do not \
+                              hedge it."
+        }
+        _ => {
+            "Rewrite ONLY the flagged sentences to remove each finding; \
+              keep the rest of the draft unchanged. Add concrete specifics \
+              (names, numbers, observed detail) only where a signal finding \
+              asks for them."
+        }
+    };
     let findings_json = serde_json::to_string_pretty(findings).unwrap();
     let body = serde_json::json!({
         "model": model,
         "max_tokens": 8192,
-        "system": "You are a copy editor. You receive a draft and a list of \
-                   measured style findings — each quotes a flagged line, the \
-                   pattern that caught it, and a fix hint. Rewrite ONLY the \
-                   flagged sentences to remove each finding; keep the rest of \
-                   the draft unchanged. Add concrete specifics (names, numbers, \
-                   observed detail) only where a signal finding asks for them.",
+        "system": format!(
+            "You are a copy editor. You receive a draft and a list of \
+             measured style findings — each quotes a flagged line, the \
+             pattern that caught it, and a fix hint. {directive} \
+             Everything outside the findings stays unchanged."),
         "messages": [{"role": "user", "content": format!(
             "DRAFT:\n{markdown}\n\nFINDINGS:\n{findings_json}\n\n\
              Respond with ONLY the revised markdown body, no commentary."
@@ -487,4 +621,98 @@ fn rasterize(svg: &str, out: &Path) -> Result<(), String> {
         &mut pixmap.as_mut(),
     );
     pixmap.save_png(out).map_err(|e| format!("png: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn score(kappa: f64) -> Option<serde_json::Value> {
+        Some(json!({"kappa": {"kappa_coupling": kappa}}))
+    }
+
+    #[test]
+    fn morph_selected_by_decision_type() {
+        for (dtype, want) in [
+            ("reject", "pruning"),
+            ("block", "verification"),
+            ("re_encode", "ensemble"),
+            ("repair", "event_expansion"),
+        ] {
+            let d = json!({"outcome": "choke", "decision_type": dtype});
+            assert_eq!(morph_for_decision(&d), Some(want), "{dtype}");
+        }
+    }
+
+    #[test]
+    fn morph_none_on_pass_null_and_evidence_choke() {
+        assert_eq!(morph_for_decision(&json!({"outcome": "pass"})), None);
+        assert_eq!(morph_for_decision(&json!({"outcome": "caution"})), None);
+        assert_eq!(
+            morph_for_decision(&json!({"outcome": "insufficient_evidence"})),
+            None
+        );
+        assert_eq!(morph_for_decision(&serde_json::Value::Null), None);
+        // Released (observe-mode) chokes still carry the type — they morph.
+        let d = json!({"outcome": "observe", "decision_type": "block"});
+        assert_eq!(morph_for_decision(&d), Some("verification"));
+    }
+
+    #[test]
+    fn outcome_string_encodes_type_on_choke() {
+        let d = json!({"outcome": "choke", "decision_type": "re_encode"});
+        assert_eq!(decision_outcome(&d), json!("choke:re_encode"));
+        assert_eq!(decision_outcome(&json!({"outcome": "pass"})), json!("pass"));
+        assert_eq!(decision_outcome(&serde_json::Value::Null), json!("none"));
+    }
+
+    #[test]
+    fn improved_prefers_better_gate_outcome() {
+        let choke = json!({"outcome": "choke", "decision_type": "reject"});
+        let pass = json!({"outcome": "pass"});
+        let s_low = score(0.2);
+        let s_high = score(0.9);
+        // choke -> pass keeps even when the scalar drops
+        assert!(improved(&choke, &pass, &s_high, &s_low));
+        // pass -> choke reverts even when the scalar rises
+        assert!(!improved(&pass, &choke, &s_low, &s_high));
+    }
+
+    #[test]
+    fn improved_breaks_ties_on_scalar() {
+        let a = json!({"outcome": "choke"});
+        let b = json!({"outcome": "choke"});
+        assert!(improved(&a, &b, &score(0.3), &score(0.4)));
+        assert!(!improved(&a, &b, &score(0.4), &score(0.3)));
+    }
+
+    #[test]
+    fn improved_falls_back_to_scalar_without_gate() {
+        assert!(improved(
+            &serde_json::Value::Null,
+            &serde_json::Value::Null,
+            &score(0.1),
+            &score(0.5)
+        ));
+        assert!(!improved(
+            &serde_json::Value::Null,
+            &serde_json::Value::Null,
+            &score(0.5),
+            &score(0.1)
+        ));
+        // Gaining a decision from none keeps; losing it reverts.
+        assert!(improved(
+            &serde_json::Value::Null,
+            &json!({"outcome": "choke"}),
+            &None,
+            &None
+        ));
+        assert!(!improved(
+            &json!({"outcome": "pass"}),
+            &serde_json::Value::Null,
+            &None,
+            &None
+        ));
+    }
 }
