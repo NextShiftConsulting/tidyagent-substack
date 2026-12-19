@@ -1,0 +1,3 @@
+# repo-guard config — see tools/repo-guard/src/main.rs
+# PUBLIC repo: no `author` lines — the check runs on PR head commits and
+# would block every external contributor. See tidyagent/docs/REPO-VISIBILITY.md.
