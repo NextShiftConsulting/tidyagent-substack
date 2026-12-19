@@ -52,3 +52,11 @@ Searched crates.io (`/api/v1/crates/<name>`) on 2026-12-17:
   `unschedule` recipe — one word covers both directions.
 - `tidy-check-draft` rather than a `prepublish`/`preflight` name — the
   glossary `check` already means "will it work".
+
+## Daily-pipeline additions (login + draft + push)
+
+| Item | Name | Rule | Result |
+|---|---|---|---|
+| Recipe | `tidy-login-substack` | `login` — new verb, same meaning as `aws sso login` (interactive once, cached session) | Accept; `login` names the interactive exception rather than pretending a check covers it |
+| Recipe | `tidy-draft-daily` | `draft` verb already means "compose a draft" in the glossary; `daily` scopes cadence, not the object | Accept; note it *writes files in a repo*, nothing remote |
+| Recipe | `tidy-push-drafts` | `push` — new verb; `write` was rejected: this moves a *repo gate*, not a document body, and "write" already owns doc semantics | Accept; `push` = repo-side promotion to remote draft |

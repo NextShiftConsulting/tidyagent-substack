@@ -15,6 +15,9 @@ jobs:
           toolchain: 1.100.0
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      # keyring's linux-native-sync-persistent backend talks to the
+      # Secret Service over D-Bus — needs the dev headers to link.
+      - run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --workspace --all-features --locked
