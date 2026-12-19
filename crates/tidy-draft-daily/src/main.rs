@@ -131,7 +131,25 @@ fn run() -> Result<serde_json::Value, String> {
                 "decision_before": decision_outcome(&decision),
             });
         } else {
-            match repair_once(&key, &args.model, &draft.markdown, &findings, morph_type) {
+            let repaired = if morph_type == "ensemble" {
+                // Fan-out → blend (claim 7): K solver-variant rewrites on
+                // the same flagged spans, each rescored, argmax kept.
+                ensemble_fan_out(
+                    &key,
+                    &args.model,
+                    &draft.markdown,
+                    &findings,
+                    &dir,
+                    &args,
+                    Baseline {
+                        decision: &decision,
+                        score: &score_before,
+                    },
+                )
+            } else {
+                repair_once(&key, &args.model, &draft.markdown, &findings, morph_type)
+            };
+            match repaired {
                 Ok(revised) => {
                     let tmp = dir.join("article.repaired.mdx");
                     std::fs::write(&tmp, &revised).map_err(|e| format!("repaired write: {e}"))?;
@@ -387,8 +405,9 @@ fn repair_once(
                            what number — and smooth the cadence around it. \
                            Vary sentence length where the rhythm is uniform."
         }
-        // re_encode (compat failure): single-variant register rewrite;
-        // the full fan-out→blend ensemble stays pending
+        // re_encode (compat failure): register rewrite — when this arm
+        // runs through ensemble_fan_out, each solver variant supplies
+        // its own directive and this slot is the register variant.
         "ensemble" => {
             "Rewrite each flagged passage in the publication's \
                        register — same claims, different phrasing. Break up \
@@ -409,6 +428,97 @@ fn repair_once(
               asks for them."
         }
     };
+    repair_directive(key, model, markdown, findings, directive)
+}
+
+/// The ensemble's solver variants (claim 7 fan-out): three distinct
+/// rewrite laws over the same flagged spans. The blend below is
+/// score-guided selection — each variant is rescored through the same
+/// gate+score path and the argmax survives; the may-not-degrade
+/// comparator still applies against the original afterwards.
+const ENSEMBLE_VARIANTS: [(&str, &str); 3] = [
+    (
+        "register",
+        "Rewrite each flagged passage in the publication's register — \
+         same claims, different phrasing. Break up the structures the \
+         findings flag; keep the argument and ordering intact.",
+    ),
+    (
+        "structure",
+        "Restructure each flagged passage — reorder sentences, reshape \
+         paragraph breaks, change the cadence. Same claims in a new \
+         arrangement; do not add or drop content.",
+    ),
+    (
+        "compression",
+        "Compress each flagged passage — cut hedged scaffolding and keep \
+         the sharpest version of each claim. Shorter is the goal; the \
+         argument must survive intact.",
+    ),
+];
+
+/// The pre-morph baseline a variant must beat: the original gate
+/// decision plus its score row.
+struct Baseline<'a> {
+    decision: &'a serde_json::Value,
+    score: &'a Option<serde_json::Value>,
+}
+
+/// Fan-out → blend: run every solver variant, rescore each through the
+/// same score+gate path as the main cycle, keep the best-scoring
+/// variant that improves on the original. Returns Err when no variant
+/// beats the baseline — the caller records bound_exhausted either way.
+fn ensemble_fan_out(
+    key: &str,
+    model: &str,
+    markdown: &str,
+    findings: &[serde_json::Value],
+    dir: &std::path::Path,
+    args: &Args,
+    baseline: Baseline<'_>,
+) -> Result<String, String> {
+    let mut best: Option<(f64, String)> = None;
+    let mut ran = 0usize;
+    for (name, directive) in ENSEMBLE_VARIANTS {
+        let revised = match repair_directive(key, model, markdown, findings, directive) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("tidy-draft-daily: ensemble variant {name} failed ({e})");
+                continue;
+            }
+        };
+        ran += 1;
+        let tmp = dir.join(format!("article.variant-{name}.mdx"));
+        if let Err(e) = std::fs::write(&tmp, &revised) {
+            eprintln!("tidy-draft-daily: variant {name} write: {e}");
+            continue;
+        }
+        let score_v = score_article(&tmp, args.fit.as_deref());
+        let decision_v = gate_article(&tmp, args);
+        std::fs::remove_file(&tmp).ok();
+        let scalar = kappa_or_total(&score_v);
+        if improved(baseline.decision, &decision_v, baseline.score, &score_v)
+            && best.as_ref().is_none_or(|(b, _)| scalar > *b)
+        {
+            best = Some((scalar, revised));
+        }
+    }
+    if ran == 0 {
+        return Err("all ensemble variants failed".to_string());
+    }
+    best.map(|(_, text)| text)
+        .ok_or_else(|| "no variant improved".to_string())
+}
+
+/// One bounded rewrite call under an explicit directive — shared by the
+/// typed-morph path (repair_once) and the ensemble variants.
+fn repair_directive(
+    key: &str,
+    model: &str,
+    markdown: &str,
+    findings: &[serde_json::Value],
+    directive: &str,
+) -> Result<String, String> {
     let findings_json = serde_json::to_string_pretty(findings).unwrap();
     let body = serde_json::json!({
         "model": model,
